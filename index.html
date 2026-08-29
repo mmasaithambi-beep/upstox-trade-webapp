@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>Upstox Trade Trigger</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#1B5E20" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #171a21;
+    --accent: #1B5E20;
+    --accent-light: #2e8b3e;
+    --text: #eaeaea;
+    --muted: #9aa0a6;
+    --danger: #e05252;
+    --border: #2a2e37;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, Roboto, Segoe UI, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding-bottom: 70px;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--card);
+    padding: 16px;
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 18px; margin: 0; }
+  header button {
+    background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer;
+  }
+  main { padding: 16px; max-width: 480px; margin: 0 auto; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+  label {
+    display: block; font-size: 13px; color: var(--muted); margin: 14px 0 4px;
+  }
+  input, select {
+    width: 100%; padding: 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    font-size: 15px;
+  }
+  .chip-row { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+  .chip {
+    padding: 8px 14px; border-radius: 20px; border: 1px solid var(--border);
+    background: var(--card); color: var(--muted); cursor: pointer; font-size: 14px;
+  }
+  .chip.selected { background: var(--accent); color: white; border-color: var(--accent); }
+  button.primary {
+    width: 100%; margin-top: 22px; padding: 14px; border: none; border-radius: 10px;
+    background: var(--accent-light); color: white; font-size: 16px; font-weight: 600; cursor: pointer;
+  }
+  button.primary:disabled { opacity: 0.5; }
+  .error { color: var(--danger); font-size: 13px; margin-top: 10px; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 12px; text-align: center; }
+  .trade-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; margin-bottom: 12px;
+  }
+  .trade-card .row { display: flex; justify-content: space-between; align-items: center; }
+  .trade-card h3 { margin: 0; font-size: 16px; }
+  .badge {
+    font-size: 12px; padding: 4px 10px; border-radius: 12px; background: #262b35; color: var(--muted);
+  }
+  .badge.entered { background: #143d1c; color: #6fdc84; }
+  .badge.target { background: #143d1c; color: #6fdc84; }
+  .badge.sl { background: #3d1414; color: #ff8a8a; }
+  .badge.cancelled { background: #262b35; color: var(--muted); }
+  .trade-card p { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
+  .cancel-btn {
+    margin-top: 10px; background: none; border: 1px solid var(--danger); color: var(--danger);
+    padding: 6px 12px; border-radius: 8px; font-size: 13px; cursor: pointer;
+  }
+  nav {
+    position: fixed; bottom: 0; left: 0; right: 0; background: var(--card);
+    border-top: 1px solid var(--border); display: flex;
+  }
+  nav button {
+    flex: 1; padding: 12px; background: none; border: none; color: var(--muted);
+    font-size: 13px; cursor: pointer;
+  }
+  nav button.active { color: var(--accent-light); }
+  .settings-panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; margin-bottom: 16px;
+  }
+  .settings-panel h3 { margin-top: 0; font-size: 15px; }
+  .settings-panel .save-row { display: flex; gap: 8px; margin-top: 10px; }
+  .settings-panel .save-row button {
+    padding: 10px 16px; border-radius: 8px; border: none; background: var(--accent-light);
+    color: white; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Upstox Trade Trigger</h1>
+  <button id="settingsBtn" aria-label="Settings">⚙</button>
+</header>
+
+<main>
+
+  <div id="settingsPanel" class="settings-panel" style="display:none;">
+    <h3>Backend URL</h3>
+    <p style="color:var(--muted); font-size:13px; margin-top:0;">
+      Point this at your own trade-execution backend (the service holding your Upstox token and placing orders).
+    </p>
+    <input id="backendUrlInput" placeholder="https://your-backend.example.com/" />
+    <div class="save-row">
+      <button id="saveUrlBtn">Save</button>
+    </div>
+  </div>
+
+  <section id="entryTab" class="tab-content active">
+    <label>Stock / Symbol</label>
+    <input id="symbol" placeholder="e.g. RELIANCE" autocapitalize="characters" />
+
+    <label>Exchange</label>
+    <div class="chip-row" id="exchangeChips">
+      <div class="chip selected" data-value="NSE">NSE</div>
+      <div class="chip" data-value="BSE">BSE</div>
+      <div class="chip" data-value="MCX">MCX</div>
+    </div>
+
+    <label>Segment</label>
+    <div class="chip-row" id="segmentChips">
+      <div class="chip selected" data-value="EQ">EQ</div>
+      <div class="chip" data-value="FUT">FUT</div>
+      <div class="chip" data-value="OPT">OPT</div>
+    </div>
+
+    <label>Transaction</label>
+    <div class="chip-row" id="txnChips">
+      <div class="chip selected" data-value="BUY">BUY</div>
+      <div class="chip" data-value="SELL">SELL</div>
+    </div>
+
+    <label>Quantity</label>
+    <input id="quantity" type="number" inputmode="numeric" placeholder="e.g. 10" />
+
+    <label>Entry Price</label>
+    <input id="entryPrice" type="number" inputmode="decimal" step="0.05" placeholder="e.g. 2900.50" />
+
+    <label>Stop Loss</label>
+    <input id="stopLoss" type="number" inputmode="decimal" step="0.05" placeholder="e.g. 2870.00" />
+
+    <label>Target</label>
+    <input id="target" type="number" inputmode="decimal" step="0.05" placeholder="e.g. 2960.00" />
+
+    <div id="errorMsg" class="error"></div>
+
+    <button id="submitBtn" class="primary">Submit Trade</button>
+    <p id="successNote" class="note" style="display:none;">Trade sent — it will trigger once entry price is hit.</p>
+  </section>
+
+  <section id="listTab" class="tab-content">
+    <div id="tradeList"></div>
+    <p id="emptyNote" class="note">No trades yet.</p>
+  </section>
+
+</main>
+
+<nav>
+  <button id="navEntry" class="active">＋ New Trade</button>
+  <button id="navList">☰ Trades</button>
+</nav>
+
+<script src="app.js"></script>
+</body>
+</html>
