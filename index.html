@@ -61,6 +61,20 @@
   button.primary:disabled { opacity: 0.5; }
   .error { color: var(--danger); font-size: 13px; margin-top: 10px; }
   .note { color: var(--muted); font-size: 13px; margin-top: 12px; text-align: center; }
+  .suggestions {
+    position: absolute; top: 100%; left: 0; right: 0; z-index: 20;
+    background: var(--card); border: 1px solid var(--border); border-top: none;
+    border-radius: 0 0 8px 8px; max-height: 240px; overflow-y: auto; display: none;
+  }
+  .suggestions.open { display: block; }
+  .suggestion-item {
+    padding: 10px 12px; cursor: pointer; border-bottom: 1px solid var(--border);
+  }
+  .suggestion-item:last-child { border-bottom: none; }
+  .suggestion-item:active, .suggestion-item.highlighted { background: var(--accent); }
+  .suggestion-symbol { font-weight: 600; font-size: 15px; }
+  .suggestion-name { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .suggestion-empty { padding: 10px 12px; color: var(--muted); font-size: 13px; }
   .trade-card {
     background: var(--card); border: 1px solid var(--border); border-radius: 10px;
     padding: 14px; margin-bottom: 12px;
@@ -122,7 +136,10 @@
 
   <section id="entryTab" class="tab-content active">
     <label>Stock / Symbol</label>
-    <input id="symbol" placeholder="e.g. RELIANCE" autocapitalize="characters" />
+    <div style="position: relative;">
+      <input id="symbol" placeholder="e.g. RELIANCE" autocapitalize="characters" autocomplete="off" />
+      <div id="symbolSuggestions" class="suggestions"></div>
+    </div>
 
     <label>Exchange</label>
     <div class="chip-row" id="exchangeChips">

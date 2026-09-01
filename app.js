@@ -57,6 +57,88 @@ function getSelectedChip(containerId) {
   return document.querySelector(`#${containerId} .chip.selected`).dataset.value;
 }
 
+// ---- Symbol autocomplete ----
+const symbolInput = document.getElementById("symbol");
+const suggestionsEl = document.getElementById("symbolSuggestions");
+let searchDebounceTimer = null;
+let lastSearchQuery = "";
+
+symbolInput.addEventListener("input", () => {
+  const query = symbolInput.value.trim();
+  clearTimeout(searchDebounceTimer);
+
+  if (query.length < 2) {
+    closeSuggestions();
+    return;
+  }
+
+  searchDebounceTimer = setTimeout(() => runSymbolSearch(query), 300);
+});
+
+symbolInput.addEventListener("blur", () => {
+  // Delay so a tap on a suggestion registers before the list closes
+  setTimeout(closeSuggestions, 150);
+});
+
+async function runSymbolSearch(query) {
+  lastSearchQuery = query;
+  const exchange = getSelectedChip("exchangeChips");
+  const segment = getSelectedChip("segmentChips");
+
+  try {
+    const res = await fetch(
+      `${backendUrl}instruments/search?q=${encodeURIComponent(query)}&exchange=${exchange}&segment=${segment}`
+    );
+    if (!res.ok) { closeSuggestions(); return; }
+    const data = await res.json();
+
+    // Ignore stale responses if the user kept typing
+    if (query !== lastSearchQuery) return;
+
+    renderSuggestions(data.results || []);
+  } catch (err) {
+    closeSuggestions();
+  }
+}
+
+function renderSuggestions(results) {
+  if (results.length === 0) {
+    suggestionsEl.innerHTML = `<div class="suggestion-empty">No matches found</div>`;
+    suggestionsEl.classList.add("open");
+    return;
+  }
+
+  suggestionsEl.innerHTML = "";
+  results.forEach((r) => {
+    const item = document.createElement("div");
+    item.className = "suggestion-item";
+    item.innerHTML = `
+      <div class="suggestion-symbol">${r.symbol || ""}</div>
+      ${r.name ? `<div class="suggestion-name">${r.name}</div>` : ""}
+    `;
+    item.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus so blur doesn't fire first
+    item.addEventListener("click", () => {
+      symbolInput.value = r.symbol || "";
+      closeSuggestions();
+    });
+    suggestionsEl.appendChild(item);
+  });
+  suggestionsEl.classList.add("open");
+}
+
+function closeSuggestions() {
+  suggestionsEl.classList.remove("open");
+  suggestionsEl.innerHTML = "";
+}
+
+// Re-run search if exchange/segment changes while a query is active (results depend on both)
+document.getElementById("exchangeChips").addEventListener("click", () => {
+  if (symbolInput.value.trim().length >= 2) runSymbolSearch(symbolInput.value.trim());
+});
+document.getElementById("segmentChips").addEventListener("click", () => {
+  if (symbolInput.value.trim().length >= 2) runSymbolSearch(symbolInput.value.trim());
+});
+
 // ---- Form submit ----
 const submitBtn = document.getElementById("submitBtn");
 const errorMsg = document.getElementById("errorMsg");
