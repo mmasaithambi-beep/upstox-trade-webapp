@@ -11,6 +11,7 @@ Prices as of 2026-12-23 (NSE official close). Started 2026-12-23.
 | Charges paid | 0.00 |
 | Largest fall from a peak | 0.00% |
 | Same money in an 8% deposit | 100,000.00 |
+| Same money in NIFTY 50 | 100,000.00 |
 
 ## Holdings
 

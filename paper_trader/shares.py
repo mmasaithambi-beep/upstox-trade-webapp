@@ -7,10 +7,10 @@ Every 21 trading days: from the 200 most-traded NSE shares of the past six month
 volatility. Hold 10; keep a holding while it stays in the top 20. Decide at one close, fill at the next trading day's
 official close. A close 20% below the buying price is sold at the next close; that cash waits for the next review. Running late gives the same trades as running every day, because only NSE's end-of-day files are used.
 """
-import csv, glob, gzip, io, json, os, sys, time, urllib.error, urllib.request, zipfile
+import csv, glob, gzip, io, json, os, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from statistics import median, stdev
 from . import feeds
 
@@ -73,10 +73,37 @@ def read(path):
     return out
 
 
+class Splits:
+    """A 20% crash looks exactly like a 1:4 bonus in NSE's file. Yahoo's closes are bonus-adjusted, so its change that day tells."""
+
+    def __init__(self, path=os.path.join(os.path.dirname(CACHE), "splits.json")):
+        self.path = path
+        self.d = json.load(open(path)) if os.path.exists(path) else {}
+
+    def __call__(self, sym, day, q, change):              # True = bonus, False = crash, None = Yahoo does not know
+        key = f"{sym} {day}"
+        if key not in self.d:
+            t = int(datetime.fromisoformat(f"{day}T00:00:00+05:30").timestamp())
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}.NS?interval=1d&period1={t - 12 * 86400}&period2={t + 86400}"
+            try:
+                r = feeds._get(url)["chart"]["result"][0]
+                b = [(str(feeds.day(x)), c) for x, c in zip(r.get("timestamp", []), r["indicators"]["quote"][0].get("close", [])) if c]
+            except urllib.error.HTTPError as e:
+                if e.code not in (400, 404):              # 400/404: share or date unknown to Yahoo
+                    raise
+                b = []
+            self.d[key] = b[-1][1] / b[-2][1] if len(b) > 1 and b[-1][0] == str(day) else None
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            json.dump(self.d, open(self.path, "w"))
+        y = self.d[key]
+        return None if y is None else abs(y / (change / q) - 1) < abs(y / change - 1)
+
+
 class Market:
     """Prices so far, joined across symbol and ISIN changes. close = adjusted; factor = product of splits and bonuses."""
 
-    def __init__(self):
+    def __init__(self, confirm=None):
+        self.confirm = confirm
         self.i, self.days, self.isin, self.name = -1, [], {}, {}
         self.adj, self.raw, self.fac, self.turn, self.last = defaultdict(dict), {}, {}, defaultdict(dict), {}
         self.symbol, self.funds = {}, set()
@@ -101,7 +128,8 @@ class Market:
                 p, f = self.raw[k], self.fac[k]
                 if o / p < 0.82:
                     q = min(SPLITS, key=lambda z: abs(o / p / z - 1))
-                    if abs(o / p / q - 1) < 0.06 and abs(c / p / q - 1) < (0.06 if q > 0.6 else 0.21):
+                    if abs(o / p / q - 1) < 0.06 and abs(c / p / q - 1) < (0.06 if q > 0.6 else 0.21) and not (
+                            q > 0.6 and t > 2e8 and self.confirm and self.confirm(sym, day, q, c / p) is False):
                         f *= q
             self.raw[k], self.fac[k], self.last[k] = c, f, i
             self.adj[k][i], self.turn[k][i] = c / f, t
@@ -253,7 +281,7 @@ def update():
     days = [d for d in days if got[d]]
     if len(days) < 254:
         raise SystemExit("not enough history")
-    m, log = Market(), []
+    m, log = Market(Splits()), []
     for d in days:
         m.add(d, read(os.path.join(CACHE, f"{d}.csv.gz")))
         if str(d) == s["last_day"]:
@@ -264,7 +292,7 @@ def update():
 
 
 def replay(folder, start="2011-04-01", end="2099"):
-    m, s, log = Market(), fresh(), []
+    m, s, log = Market(Splits()), fresh(), []
     for f in sorted(glob.glob(os.path.join(folder, "*.csv.gz"))):
         d = os.path.basename(f)[:10]
         if d >= end:

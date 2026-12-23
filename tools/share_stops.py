@@ -12,7 +12,7 @@ PER = (("2011-04-01", "2025-01-01"), ("2025-01-01", "2099"))
 
 
 def job(per):
-    m, acc, n = P.Market(), {(st, o): (P.fresh(), []) for st in STOPS for o in range(0, 21, 3)}, 0
+    m, acc, n = P.Market(P.Splits()), {(st, o): (P.fresh(), []) for st in STOPS for o in range(0, 21, 3)}, 0
     rank, memo = m.rank, {}
 
     def fast(cap):

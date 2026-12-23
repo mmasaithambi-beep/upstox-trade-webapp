@@ -70,10 +70,10 @@ class Shares(unittest.TestCase):
 
     def test_stop_sells_at_the_next_close(self):
         def go(fall):
-            m, s, log = P.Market(), P.fresh() | dict(next_in=99), []
+            m, s, log = P.Market(lambda *a: False), P.fresh() | dict(next_in=99), []
             s["positions"]["A"] = dict(symbol="A", qty=10, cost=100.0, fee=0.0, price=100.0, factor=1.0, bought="D0", missing=0)
             for d, c in enumerate((100, fall, 70)):
-                m.add(f"D{d}", [("A", "INEA", c * 1.01, c * 1.02, c * 0.99, c, 1e8)])
+                m.add(f"D{d}", [("A", "INEA", c * 1.01, c * 1.02, c * 0.99, c, 3e8)])
                 P.step(s, m, log, P.STOP)
             return [(x["event"], x["day"]) for x in log]
         self.assertEqual(go(79), [("STOP HIT", "D1"), ("SELL", "D2")])
