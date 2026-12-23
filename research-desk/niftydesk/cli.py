@@ -15,7 +15,7 @@ from .core.experiments import Ledger
 from .core.http import EgressBlocked, ReadOnlyHttp, check_url
 from .core.store import Store
 from .data.audit import audit, summary
-from .data.ingest import ingest
+from .data.ingest import ingest, rebuild
 from .data.live import snapshot
 from .data.schema import create_tables
 
@@ -47,12 +47,17 @@ def doctor() -> int:
     settings = load_settings()
     http = ReadOnlyHttp(settings.upstox_analytics_token)
     with Store(settings.db_path, settings.raw_dir) as store:
-        # Newest day for which NSE has published both files (weekends/holidays give 404).
+        # Newest day that both NSE and Upstox have published. Weekends and holidays give
+        # 404, and Upstox adds a day's candle some time after NSE's files appear.
         today = datetime.now(IST).date()
         for day in (today - timedelta(days=n) for n in range(10)):
             index = http.get(f"{NSE}/indices/ind_close_all_{day:%d%m%Y}.csv")
             fo = http.get(f"{NSE}/fo/BhavCopy_NSE_FO_0_0_0_{day:%Y%m%d}_F_0000.csv.zip")
-            if index.status == fo.status == 200:
+            candle = http.get("https://api.upstox.com/v2/historical-candle/"
+                              f"NSE_INDEX%7CNifty%2050/day/{day}/{day}")
+            candles = (json.loads(candle.content)["data"]["candles"]
+                       if candle.status == 200 else [])
+            if index.status == fo.status == 200 and candles:
                 break
         else:
             report(False, "NSE archive", "no complete trading day in the last 10 days")
@@ -81,14 +86,9 @@ def doctor() -> int:
                    f"{name} file published {seen.astimezone(IST) if seen else 'unknown'}, "
                    f"usable from {rule}")
 
-        candle = http.get(
-            f"https://api.upstox.com/v2/historical-candle/NSE_INDEX%7CNifty%2050/day/{day}/{day}"
-        )
-        candles = json.loads(candle.content)["data"]["candles"] if candle.status == 200 else []
-        if candles:
-            store.archive("upstox_candle", candle)
-        report(bool(candles) and abs(candles[0][4] - nse_close) < 0.01, "cross-check",
-               f"Upstox close {candles[0][4] if candles else 'missing'} vs NSE {nse_close}")
+        store.archive("upstox_candle", candle)
+        report(abs(candles[0][4] - nse_close) < 0.01, "cross-check",
+               f"Upstox close {candles[0][4]} vs NSE {nse_close}")
 
         problems = Ledger(store).verify()
         report(not problems, "experiment ledger", "; ".join(problems) or "intact")
@@ -106,6 +106,13 @@ def run_ingest(args) -> int:
         totals = ingest(store, ReadOnlyHttp(), args.start, end)
     print("Done:", dict(totals) or "nothing new")
     return int(totals["error"] > 0)
+
+
+def run_rebuild(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        rebuild(store)
+    return 0
 
 
 def run_audit(args) -> int:
@@ -127,6 +134,35 @@ def run_audit(args) -> int:
     return int(failures > 0)
 
 
+def run_show(args) -> int:
+    """Print one day's stored figures beside the files they came from."""
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+
+        def show(title: str, sql: str) -> None:
+            table = store.con.execute(sql, {"d": args.day}).df()
+            print(f"{title}\n{table.to_string(index=False) if len(table) else '  none stored'}\n")
+
+        show("Index", "SELECT name, open, high, low, close, available_at FROM index_daily "
+                      "WHERE trade_date = $d ORDER BY name DESC")
+        show("Futures", "SELECT expiry, open, high, low, close, contracts, oi_units, lot_size "
+                        "FROM fo_daily WHERE trade_date = $d AND kind = 'FUT' ORDER BY expiry")
+        show("Options nearest the money, first expiry", """
+            SELECT expiry, strike, option_type, open, high, low, close, contracts, oi_units
+            FROM fo_daily WHERE trade_date = $d AND kind = 'OPT' AND expiry > $d
+            QUALIFY dense_rank() OVER (ORDER BY expiry) = 1 AND dense_rank() OVER (
+                PARTITION BY expiry ORDER BY abs(strike - (SELECT max(close) FROM index_daily
+                WHERE trade_date = $d AND name = 'NIFTY 50')), strike) <= 3
+            ORDER BY strike, option_type""")
+        print("Source files")
+        for url, sha in store.con.execute(
+            "SELECT url, sha256 FROM ingest_log JOIN source_files USING (sha256) "
+            "WHERE trade_date = $d AND status = 'loaded' ORDER BY url", {"d": args.day}).fetchall():
+            print(f"  {url}\n    sha256 {sha}")
+    return 0
+
+
 def run_live(args) -> int:
     settings = load_settings()
     with Store(settings.db_path, settings.raw_dir) as store:
@@ -145,9 +181,14 @@ def main() -> int:
     p.add_argument("--start", type=date.fromisoformat, default=date(2019, 1, 1))
     p.add_argument("--to", type=date.fromisoformat)
     p.set_defaults(run=run_ingest)
+    p = commands.add_parser("rebuild", help="recreate tables from archived files (offline)")
+    p.set_defaults(run=run_rebuild)
     p = commands.add_parser("audit", help="check the stored history")
     p.add_argument("--rows", type=int, default=10, help="problem rows to show per check")
     p.set_defaults(run=run_audit)
+    p = commands.add_parser("show", help="one day's stored figures and their source files")
+    p.add_argument("day", type=date.fromisoformat)
+    p.set_defaults(run=run_show)
     p = commands.add_parser("live", help="store a snapshot of current prices")
     p.set_defaults(run=run_live)
 

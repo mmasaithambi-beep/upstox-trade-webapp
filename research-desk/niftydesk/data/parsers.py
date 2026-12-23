@@ -12,6 +12,7 @@ import re
 import zipfile
 from datetime import date
 
+import numpy as np
 import pandas as pd
 
 from .schema import TABLES
@@ -60,15 +61,23 @@ _KINDS = {"FUTIDX": "FUT", "OPTIDX": "OPT", "IDF": "FUT", "IDO": "OPT"}
 def derive_lot_sizes(df: pd.DataFrame) -> pd.Series:
     """Lot size per expiry, for old files that do not state it.
 
-    Turnover = contracts x lot x (strike + premium), so the lot follows from
-    figures in the same file. Expiries with no trades, or without a clear
-    answer, are left out rather than guessed.
+    Turnover = contracts x lot x (strike + premium), and every premium lies between
+    the day's low and high, so each contract gives exact limits for the lot. We
+    accept a lot only if it is the one multiple of 5 inside the limits, and nearly
+    all contracts of that expiry agree. Otherwise it is left unknown.
     """
-    t = df[df["contracts"] >= 10]
-    price = t["strike"] + (t["high"] + t["low"]) / 2
-    raw = (t["value_inr"] / t["contracts"] / price).groupby(t["expiry"]).median()
-    lot = (raw / 5).round() * 5
-    return lot[(lot > 0) & ((raw / lot - 1).abs() < 0.01)].astype(int)
+    t = df[df["contracts"] > 0]
+    slack = 1000  # turnover is rounded to 0.01 lakh rupees
+    lowest = (t["value_inr"] - slack) / t["contracts"] / (t["strike"] + t["high"])
+    highest = (t["value_inr"] + slack) / t["contracts"] / (t["strike"] + t["low"])
+    lot = np.ceil(lowest / 5) * 5
+    decided = (lot > 0) & (lot <= highest) & (lot + 5 > highest)
+    votes = lot[decided].groupby(t["expiry"])
+    if not decided.any():
+        return pd.Series(dtype=int)
+    winner = votes.agg(lambda v: v.mode()[0])
+    share = votes.agg(lambda v: (v == v.mode()[0]).mean())
+    return winner[share >= 0.95].astype(int)
 
 
 def parse_fo_bhavcopy(content: bytes, day: date) -> pd.DataFrame:
@@ -117,15 +126,19 @@ def parse_index_close(content: bytes, day: date) -> pd.DataFrame:
     df["name"] = df["name"].str.strip().str.upper()
     df = df[df["name"].isin(["NIFTY 50", "INDIA VIX"])].copy()
     _require(len(df) == 2, "NIFTY 50 or INDIA VIX missing")
-    df["trade_date"] = pd.to_datetime(df["trade_date"], format="%d-%m-%Y").dt.date
-    _require((df["trade_date"] == day).all(), f"file is about another date than {day}")
+    # Three files from April 2023 write the date month-first.
+    _require(df["trade_date"].isin([f"{day:%d-%m-%Y}", f"{day:%m-%d-%Y}"]).all(),
+             f"file is about another date than {day}")
+    df["trade_date"] = day
     for column in ("open", "high", "low", "close", "pe", "pb", "dividend_yield"):
         df[column] = pd.to_numeric(df[column], errors="coerce")  # "-" means not applicable
-    prices = df[["open", "high", "low", "close"]]
+    _require((df["close"] > 0).all(), "missing or non-positive index close")
+    # Two files from 2021 give only a close for VIX. NIFTY must be complete.
+    prices = df[(df["name"] == "NIFTY 50") | df["open"].notna()][["open", "high", "low", "close"]]
     _require((prices > 0).all(axis=None), "missing or non-positive index value")
     # Rounding in the source can put a close a fraction outside the range.
-    _require((df["low"] <= prices.min(axis=1) + 0.01).all()
-             and (df["high"] >= prices.max(axis=1) - 0.01).all(), "value outside the day's range")
+    _require((prices["low"] <= prices.min(axis=1) + 0.01).all()
+             and (prices["high"] >= prices.max(axis=1) - 0.01).all(), "value outside the day's range")
     return _finish(df, "index_daily")
 
 
@@ -157,6 +170,6 @@ def parse_participant_oi(content: bytes, day: date) -> pd.DataFrame:
         lambda c: pd.to_numeric(c.astype(str).str.replace(",", ""))).astype("int64")
     parts = df[df["participant"] != "TOTAL"][names].sum()
     total = df[df["participant"] == "TOTAL"][names].iloc[0]
-    # NSE's own rounding leaves differences of a contract or two (e.g. 18 Mar 2019).
-    _require(((parts - total).abs() <= 5).all(), "participants do not add up to the total")
+    # NSE's own rounding leaves differences of up to 2 contracts in every year since 2021.
+    _require(((parts - total).abs() <= 2).all(), "participants do not add up to the total")
     return _finish(df, "participant_oi")

@@ -34,8 +34,8 @@ without API keys, and limited to public funding-rate calls.
 | # | Component | Package | Status |
 |---|---|---|---|
 | 0 | Architecture, safety, storage, experiment ledger | `core` | **Built** |
-| 1 | Historical and real-time data | `data` | Next |
-| 2 | Funding and volume anomalies | `anomaly` | |
+| 1 | Historical and real-time data | `data` | **Built**; option chain awaits a token |
+| 2 | Funding and volume anomalies | `anomaly` | Next |
 | 3 | News and sentiment | `news` | |
 | 4 | Strategy generation | `strategy` | |
 | 5 | Backtesting and transaction costs | `backtest`, `costs` | |
@@ -63,7 +63,7 @@ A read-only Upstox token gives a second, external barrier.
 
 | Data | Source | Findings |
 |---|---|---|
-| Daily option and futures prices, OI | NSE F&O bhavcopy | Sampled files present from 2010. Format changes by 8 Jul 2024; both formats exist for some earlier dates |
+| Daily option and futures prices, OI | NSE F&O bhavcopy | Loaded from 2019; sampled files exist from 2010. Old format ends 5 Jul 2024, new format starts Jan 2024 |
 | Index close, P/E | NSE index file | Published about 23:20 IST |
 | FII/DII positioning | NSE participant OI | Published about 19:05 IST |
 | NIFTY and India VIX candles | Upstox public history | No token needed. 1-minute bars available |
@@ -77,8 +77,9 @@ A read-only Upstox token gives a second, external barrier.
    options had zero volume. A backtest must not fill at those prices.
 2. **Mixed units.** In the new files volume is in contracts but open interest is
    in units (contracts x lot size).
-3. **Old files have no lot size.** It must be derived or taken from circulars.
-   It is 65 now and has changed over time.
+3. **Old files have no lot size.** It is derived from turnover, contracts, strike and
+   price range. Checked against 2,339 traded expiries whose lot NSE does state: none
+   wrong. Lots since 2019 are 75, 50, 25, 75 and 65, and can differ by expiry.
 4. **Re-stamped archives.** A Jan 2023 file carries a July 2025 Last-Modified
    date, so that header cannot be trusted alone for old files.
 5. **Session hours changed.** Derivatives close at 15:40 from 3 Aug 2026. In the
@@ -86,6 +87,37 @@ A read-only Upstox token gives a second, external barrier.
    so a naive "last bar" rule would read a stale spot price.
 6. **Expiry days have changed** and move around holidays. Read them from the
    contracts; never calculate them from the weekday.
+
+## Component 1: what is stored (loaded 23 Dec 2026)
+
+5,932 of 5,934 daily files for 1,978 trading days from 1 Jan 2019 to 22 Dec 2026.
+
+| Table | Contents |
+|---|---|
+| `fo_daily` | Every NIFTY future and option, 4.16 million rows |
+| `index_daily` | NIFTY 50 and India VIX, with NIFTY P/E, P/B and dividend yield |
+| `participant_oi` | Client, DII, FII and proprietary positions |
+| `index_bars` | 1-minute NIFTY and VIX bars, collected by `live` from now on |
+| `option_chain` | Live bid, ask, OI and Greeks, collected by `live` from now on |
+
+Rules:
+
+- A file that fails a check is rejected whole and listed by `audit`. Nothing is
+  filled in or estimated, except the derived lot size, which is flagged.
+- A correction is stored as a new version, usable only from when we saw it.
+- Availability is the later of a fixed rule and NSE's own timestamp (up to a week).
+  Some of those timestamps are re-uploads, so data may appear late, never early.
+- An unfinished 1-minute bar is never stored. Closing-auction bars wait until 15:45.
+
+Known gaps and limits:
+
+- **30 Mar 2021 options**: the bhavcopy is gone from NSE's archive. A summary file
+  exists but lacks settlement prices and OI changes, so it was not used.
+- **8 Jun 2021 participant data**: the title omits the year, so it was rejected.
+- NSE's open interest is occasionally restated by small amounts (always under 0.5% of
+  the day's total here), for example when lot sizes change.
+- The option-chain reader follows Upstox's documented layout but has not yet been run
+  against a real response.
 
 ## Design decisions
 

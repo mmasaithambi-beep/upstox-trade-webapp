@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pandas as pd
 
@@ -140,4 +141,28 @@ def ingest(store: Store, http: ReadOnlyHttp, start: date, end: date, recheck_day
         totals[store_file(store, dataset, day, f)] += 1
         if n % 600 == 0 or n == len(jobs):
             progress(f"{n}/{len(jobs)} files, at {day}: {dict(totals)}")
+    return totals
+
+
+def rebuild(store: Store, progress: Callable[[str], None] = print) -> Counter:
+    """Recreate the daily tables from the archived raw files, without the network.
+
+    Used after a parser fix. Corrections keep the moment they were first seen.
+    """
+    create_tables(store)
+    days = [r[0] for r in store.con.execute("SELECT day FROM trading_days").fetchall()]
+    known = {url: (name, day) for day in days for name in DATASETS for url in DATASETS[name][1](day)}
+    files = store.con.execute(
+        "SELECT url, path, fetched_at, last_modified FROM source_files ORDER BY fetched_at"
+    ).fetchall()
+    files = [f for f in files if f[0] in known]
+    for name, (table, _, _) in DATASETS.items():
+        store.con.execute(f"DELETE FROM {table}")
+        store.con.execute("DELETE FROM ingest_log WHERE dataset = ? AND status <> 'missing'", [name])
+    totals: Counter = Counter()
+    for n, (url, path, fetched_at, last_modified) in enumerate(files, 1):
+        f = Fetched(url, 200, Path(path).read_bytes(), fetched_at, last_modified)
+        totals[store_file(store, *known[url], f)] += 1
+        if n % 1000 == 0 or n == len(files):
+            progress(f"{n}/{len(files)} files: {dict(totals)}")
     return totals

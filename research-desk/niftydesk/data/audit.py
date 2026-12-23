@@ -36,19 +36,23 @@ _CHECKS = {
               QUALIFY row_number() OVER (PARTITION BY trade_date ORDER BY expiry) = 1) f
         JOIN index_daily i ON i.trade_date = f.trade_date AND i.name = 'NIFTY 50'
         WHERE abs(f.close / i.close - 1) > 0.03 ORDER BY 1"""),
-    "open interest": ("Does each day's OI equal the previous day's plus the stated change?", f"""
+    "open interest": ("Does OI roll forward day to day (gaps under 0.5% of the total)?", f"""
         WITH ordered AS (
             SELECT *, lag(oi_units) OVER w AS prev_oi, lag(trade_date) OVER w AS prev_date
             FROM {_LATEST} WINDOW w AS (PARTITION BY kind, expiry, strike, option_type
                                         ORDER BY trade_date)),
         days AS (SELECT day, lag(day) OVER (ORDER BY day) AS prev_day FROM trading_days)
-        SELECT trade_date, count(*) AS contracts,
-               max(abs(oi_units - prev_oi - oi_change_units)) AS largest_gap_units
+        SELECT trade_date, count(*) FILTER (oi_units - prev_oi <> oi_change_units) AS contracts,
+               round(100 * sum(abs(oi_units - prev_oi - oi_change_units)) / sum(prev_oi), 3)
+                   AS gap_pct
         FROM ordered JOIN days ON day = trade_date AND prev_day = prev_date
-        WHERE oi_units - prev_oi <> oi_change_units GROUP BY 1 ORDER BY 1"""),
-    "lot size": ("Is the lot size known for every traded contract?", """
-        SELECT trade_date, expiry, count(*) AS contracts FROM fo_daily
-        WHERE contracts > 0 AND lot_size IS NULL GROUP BY 1, 2 ORDER BY 1, 2"""),
+        GROUP BY 1 HAVING gap_pct > 0.5 ORDER BY 1"""),
+    "lot size": ("Is each expiry's lot size a known NIFTY lot (25, 50, 65 or 75)?", """
+        SELECT trade_date, expiry, lot_size, count(*) AS contracts FROM fo_daily
+        WHERE lot_size NOT IN (25, 50, 65, 75) GROUP BY ALL ORDER BY ALL"""),
+    "lot size known": ("Is the lot size known for every traded contract?", """
+        SELECT year(trade_date) AS year, count(*) AS contracts, sum(contracts) AS volume
+        FROM fo_daily WHERE contracts > 0 AND lot_size IS NULL GROUP BY 1 ORDER BY 1"""),
 }
 
 

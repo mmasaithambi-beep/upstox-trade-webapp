@@ -92,6 +92,13 @@ def test_old_format_and_derived_lot_size():
     assert pd.isna(df[df.option_type == "PE"].iloc[0].lot_size)  # untraded: unknown, not guessed
 
 
+def test_lot_size_is_unknown_when_contracts_disagree():
+    # A second strike whose turnover implies a lot of 75 instead of 50.
+    odd = "OPTIDX,NIFTY,05-Jan-2023,17000,CE,1000,1010,990,1000,1000,20,270,500,0,02-JAN-2023,\n"
+    df = parse_fo_bhavcopy(legacy(extra=odd), DAY)
+    assert df[df.expiry == date(2023, 1, 5)].lot_size.isna().all()
+
+
 def test_new_format():
     df = parse_fo_bhavcopy(udiff(), date(2026, 12, 22))
     assert df.kind.tolist() == ["FUT", "OPT"]
@@ -122,6 +129,16 @@ def test_index_file():
         parse_index_close(index_csv(close="-"), DAY)
 
 
+def test_index_file_quirks():
+    april = date(2023, 4, 6)
+    assert len(parse_index_close(index_csv(day="04-06-2023"), april)) == 2  # month-first
+    vix_close_only = index_csv().replace(b"14.87,15.5,14.1,", b"-,-,-,")
+    df = parse_index_close(vix_close_only, DAY).set_index("name")
+    assert pd.isna(df.loc["INDIA VIX", "open"]) and df.loc["INDIA VIX", "close"] == 14.68
+    with pytest.raises(BadFile):
+        parse_index_close(index_csv().replace(b"18131.7,", b"-,"), DAY)
+
+
 @pytest.mark.parametrize("stated", [
     '"as on January 02, 2023",,', "as on Jan 02 2023,,", '""as on Jan 02,2023"",,',
     'as on Jan 02,"2023"""",,'])
@@ -131,15 +148,15 @@ def test_participant_titles_seen_over_the_years(stated):
 
 
 def test_participant_number_quirks():
-    content = participants(total=11).replace(b"FII,3,", b'FII,"10,02,064.00",')
-    content = content.replace(b"TOTAL,11,", b"TOTAL,1002071,")
+    content = participants(total=12).replace(b"FII,3,", b'FII,"10,02,064.00",')
+    content = content.replace(b"TOTAL,12,", b"TOTAL,1002071,")
     df = parse_participant_oi(content, DAY).set_index("participant")
     assert df.loc["FII", "fut_index_long"] == 1002064
 
 
 def test_bad_participant_files_are_refused():
     with pytest.raises(BadFile, match="add up"):
-        parse_participant_oi(participants(total=16), DAY)
+        parse_participant_oi(participants(total=13), DAY)
     with pytest.raises(BadFile, match="about 2023-01-03"):
         parse_participant_oi(participants("as on Jan 03,2023"), DAY)
 
@@ -176,6 +193,18 @@ def test_correction_applies_only_from_when_we_saw_it(db):
         return view.read("index_daily", since=DAY, name="NIFTY 50")["close"].tolist()
 
     assert close(4) == [18197.45] and close(6) == [18200]
+
+
+def test_rebuild_reproduces_tables_and_corrections(db):
+    db.con.execute("INSERT INTO trading_days VALUES (?, 18197.45)", [DAY])
+    url = ing.DATASETS["index_close"][1](DAY)[0]
+    for close, dom in (("18197.45", 4), ("18200", 5)):
+        ing.store_file(db, "index_close", DAY, Fetched(
+            url, 200, index_csv(close=close), datetime(2023, 1, dom, 10, tzinfo=IST), None))
+    query = "SELECT * FROM index_daily ORDER BY ALL"
+    before = db.con.execute(query).fetchall()
+    ing.rebuild(db, progress=lambda line: None)
+    assert len(before) == 4 and db.con.execute(query).fetchall() == before
 
 
 def test_bad_or_missing_files_are_logged_and_never_replace_good_ones(db):
