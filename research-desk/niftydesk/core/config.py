@@ -14,7 +14,11 @@ class PaperAccount:
     """The pretend account every component plans for. No real account is connected."""
 
     capital: float = 500_000  # rupees
-    max_risk_per_trade: float = 0.02  # share of capital
+    # Shares of `capital`, agreed with the owner. Only the owner should change them.
+    max_risk_per_trade: float = 0.02
+    max_open_risk: float = 0.06  # all open positions together
+    max_daily_loss: float = 0.02  # no new trades for the rest of the day
+    max_drawdown: float = 0.10  # below the peak: stop until a person has reviewed
 
 
 PAPER = PaperAccount()

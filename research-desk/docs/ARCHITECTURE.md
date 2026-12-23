@@ -40,8 +40,8 @@ same allowlist. It has no API key and can reach only Binance's public funding hi
 | 4 | Strategy generation | `strategy` | **Built** |
 | 5 | Backtesting and transaction costs | `backtest`, `costs` | **Built** |
 | 6 | Independent validation | `validation` | **Built** |
-| 7 | Portfolio risk | `risk` | |
-| 8 | Paper trading | `paper` | |
+| 7 | Portfolio risk | `risk` | **Built** |
+| 8 | Paper trading | `paper` | Next |
 | 9 | Telegram | `notify` | |
 | 10 | Daily report | `report` | |
 
@@ -257,6 +257,42 @@ How good is the judge? Measured on this desk's own monthly results:
 It does not re-check that a strategy's own entry condition, target or stop was followed. It
 cannot foresee a kind of loss that never happened in the data. The ledger can only count
 attempts made on the same computer.
+
+## Component 7: risk management
+
+`risk/desk.py` must allow every new paper position. It imports only `core`, works out risk and
+equity itself, and refuses whenever something is unknown. Closing a position never needs
+permission.
+
+| Limit | Rupees | Effect |
+|---|---|---|
+| Risk per trade | 10,000 | refuse the trade |
+| Total open risk | 30,000 | refuse the trade |
+| Loss in a day, open positions included | 10,000 | no new trades that day |
+| Fall from the peak | 50,000 | halt until a person writes what they reviewed |
+
+They are shares of capital in `core/config.py`. After a review the peak restarts from the
+current equity.
+
+- **Safety margin.** Risk is the worst case at expiry x 1.15 + Rs 200, because early exits and
+  charges can cost more. Of 3,155 backtested trades, 12 lost more than that. Among trades
+  within the per-trade limit the largest loss was Rs 8,793, against Rs 11,192 without it.
+- **Fresh prices only.** No new trade if an open position lacks a price, or if the account was
+  last valued more than 15 minutes ago.
+- **Everything is recorded** in `risk_events`; halts survive a restart.
+
+`risk --drill` sends every trade of all 33 strategies through the desk at once. The limits
+held: open risk stayed below Rs 30,000, and trading halted on 12 March 2020 with equity never
+below Rs 4.60 lakh. When every halt was lifted the next morning, the account fell to Rs 0.41
+lakh by the end of 2024.
+
+What the limits cannot do:
+
+- **A daily limit stops new trades, not losses on open ones.** The worst day lost Rs 29,588
+  (19 February 2020). Six strategies held nearly the same put bet when NIFTY jumped.
+- There is no limit on similar bets yet, and margin is not modelled.
+- The backtest applies Rs 10,000 without the safety margin, so the desk refuses 362 of its
+  3,155 trades. The next set of strategies should be backtested with the desk's rule.
 
 ## Design decisions
 

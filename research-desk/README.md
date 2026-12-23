@@ -74,6 +74,15 @@ strategies were tried:
 
 Do not trade on a strategy that has not passed. So far none has.
 
+## Risk
+
+```bash
+.venv/bin/python -m niftydesk risk                     # limits, and whether trading is halted
+.venv/bin/python -m niftydesk risk --drill             # test the limits on past trades
+.venv/bin/python -m niftydesk risk --halt "on holiday" # stop all new paper trades
+.venv/bin/python -m niftydesk risk --resume "back, checked open trades"
+```
+
 ## Collect live data on Windows
 
 1. Install [Python](https://www.python.org/downloads/) 3.11 or newer.

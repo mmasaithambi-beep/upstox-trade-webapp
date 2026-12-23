@@ -26,7 +26,9 @@ from .data.live import snapshot
 from .data.schema import create_tables
 from .news.collect import update_news
 from .news.summary import news_tone, scored_headlines
+from .backtest.drill import drill
 from .backtest.run import MIN_TRADES, backtest, last_trades, replay_holdout
+from .risk.desk import RiskDesk
 from .strategy.build import Proposal, propose
 from .strategy.generate import generate, stored
 from .strategy.market import market_states
@@ -350,6 +352,43 @@ def run_validate(args) -> int:
     return 0
 
 
+def run_risk(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        desk, now = RiskDesk(store), datetime.now(IST)
+        try:
+            if args.halt:
+                desk.halt(now, args.halt)
+            if args.resume:
+                desk.resume(now, args.resume)
+        except ValueError as e:
+            print(e)
+            return 1
+        print(f"Paper account of Rs {desk.account.capital:,.0f}. Limits in rupees:")
+        for name, rupees in desk.limits().items():
+            print(f"  {name:<18}{rupees:>9,.0f}")
+        why = desk.halted()
+        print(f"New trades: {'HALTED (' + why + ')' if why else 'allowed, if within the limits'}")
+        if not args.drill:
+            return 0
+        ids = [s.id for _, s in stored(store)]
+        trades = {i: t for i in ids if (t := last_trades(store, i))}
+        if not trades:
+            print("Run `generate` and `backtest` first.")
+            return 1
+        results = drill(store, trades)
+    print(f"\nDrill: all {len(trades)} strategies at once, before {HOLDOUT_START}. Rupees.")
+    for title, r in results:
+        print(f"\n{title}:\n  {r['allowed']:,} of {r['asked']:,} trades allowed\n"
+              f"  most open risk {r['most_open_risk']:,.0f}, worst trade {r['worst_trade']:,.0f}, "
+              f"worst day {r['worst_day']:,.0f}\n  lowest equity {r['low']:,.0f}, "
+              f"final {r['end']:,.0f}, days without a price {r['unpriced_days']}\n"
+              f"  halted on: {', '.join(r['halts']) or 'never'}\n  refusals by reason:")
+        for reason, n in r["refused"].most_common():
+            print(f"    {n:>6,}  {reason}")
+    return 0
+
+
 def run_ideas(args) -> int:
     """What each usable strategy would do next. For inspection only."""
     settings = load_settings()
@@ -442,6 +481,11 @@ def main() -> int:
     p.set_defaults(run=run_ideas)
     commands.add_parser("backtest", help="replay the usable strategies before 2025, with costs"
                         ).set_defaults(run=run_backtest)
+    p = commands.add_parser("risk", help="risk limits, halts and a stress drill")
+    p.add_argument("--halt", metavar="WHY", help="stop all new paper trades")
+    p.add_argument("--resume", metavar="REVIEW", help="end a halt, saying what you reviewed")
+    p.add_argument("--drill", action="store_true", help="test the limits on past trades")
+    p.set_defaults(run=run_risk)
     p = commands.add_parser("validate", help="independent verdict on every backtested strategy")
     p.add_argument("--open-holdout", action="store_true",
                    help="test strategies that passed on 2025-26 data, once ever")
