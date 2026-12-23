@@ -37,8 +37,8 @@ same allowlist. It has no API key and can reach only Binance's public funding hi
 | 1 | Historical and real-time data | `data` | **Built** |
 | 2 | Funding and volume anomalies | `anomaly` | **Built** |
 | 3 | News and sentiment | `news` | **Built** |
-| 4 | Strategy generation | `strategy` | Next |
-| 5 | Backtesting and transaction costs | `backtest`, `costs` | |
+| 4 | Strategy generation | `strategy` | **Built** |
+| 5 | Backtesting and transaction costs | `backtest`, `costs` | Next |
 | 6 | Independent validation | `validation` | |
 | 7 | Portfolio risk | `risk` | |
 | 8 | Paper trading | `paper` | |
@@ -170,6 +170,28 @@ then checked on 125 unseen ones that had been labelled first.
 Limits: all from one day, and labelled by the AI that wrote the rules, not by independent
 people. `words-2` then fixed gaps seen in that test, so it has no unbiased figure yet.
 Whether tone predicts NIFTY is unknown and cannot be tested until months are collected.
+
+## Component 4: strategies
+
+A strategy is a record of eight fields (`strategy/spec.py`): a template, days to expiry,
+strike distance, width, target, stop, early exit and at most one market condition. Unknown
+fields and out-of-range values are refused, so an AI may propose strategies as JSON later
+without being able to run code.
+
+- **Six templates, all with a capped loss**: put and call credit spreads, call and put debit
+  spreads, iron condor and long strangle. `payoff.py` finds the worst case at expiry exactly,
+  and an uncapped position raises an error.
+- **Strikes** are set in expected moves (from India VIX and time left) around the
+  futures-implied level. Every leg must have traded at least 100 contracts the day before.
+- **Nine ideas, each with a written reason**, share 45 strategies evenly. The number is kept
+  small because the best of many random tries always looks good.
+- **Screening ignores profit.** It asks only whether at least 30 trades were possible before
+  2025 and whether one lot fits the risk limit (2% of Rs 5,00,000). First run: 33 usable,
+  12 set aside; all 45 are stored.
+- "Funding stress" was suggested by component 2's one significant result, which did not hold
+  without the 2020 crash. It uses the same data, so it needs the holdout to be believed.
+
+The previous day's closing prices choose strikes and estimate risk. They are not fills.
 
 ## Design decisions
 

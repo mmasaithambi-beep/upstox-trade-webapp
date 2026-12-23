@@ -10,6 +10,17 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @dataclass(frozen=True)
+class PaperAccount:
+    """The pretend account every component plans for. No real account is connected."""
+
+    capital: float = 500_000  # rupees
+    max_risk_per_trade: float = 0.02  # share of capital
+
+
+PAPER = PaperAccount()
+
+
+@dataclass(frozen=True)
 class Settings:
     data_dir: Path
     upstox_analytics_token: str | None = field(default=None, repr=False)

@@ -14,7 +14,7 @@ from .anomaly.crypto_context import update_funding
 from .anomaly.detect import detect, save_scores
 from .anomaly.features import FEATURES
 from .anomaly.study import Q_LIMIT, passes, run_study
-from .core.clock import HOLDOUT_START, IST, available_at
+from .core.clock import HOLDOUT_START, IST, OPEN, available_at
 from .core.config import load_settings
 from .core.experiments import Ledger
 from .core.http import EgressBlocked, ReadOnlyHttp, check_url
@@ -26,6 +26,9 @@ from .data.live import snapshot
 from .data.schema import create_tables
 from .news.collect import update_news
 from .news.summary import news_tone, scored_headlines
+from .strategy.build import Proposal, propose
+from .strategy.generate import generate, stored
+from .strategy.market import market_states
 
 NSE = "https://nsearchives.nseindia.com/content"
 FORBIDDEN = (
@@ -251,6 +254,52 @@ def run_news(args) -> int:
     return 0
 
 
+def run_generate(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        rows, experiment = generate(store, settings.data_dir / "evidence", args.count, args.seed)
+    for usable in (True, False):
+        chosen = [r for r in rows if bool(r["problem"]) != usable]
+        print(f"\n{len(chosen)} {'usable' if usable else 'set aside'}")
+        for r in sorted(chosen, key=lambda r: r["idea"]):
+            print(f"  {r['strategy_id']}  {r['idea']}: {r['describe']}")
+            print(f"              {r['problem'] or str(r['trades']) + ' possible trades'}; for one "
+                  f"lot, typical premium Rs {r['median_premium']}, worst case Rs {r['median_worst']}")
+    print(f"\nRecorded as experiment {experiment}. None of these has been tested for profit.")
+    return 0
+
+
+def run_ideas(args) -> int:
+    """What each usable strategy would do next. For inspection only."""
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        now = datetime.now(IST)
+        at = datetime.combine(args.day + timedelta(days=1), OPEN, IST) if args.day else now
+        states = market_states(store.as_of(min(at, now)), since=at.date() - timedelta(days=15))
+        specs = stored(store)
+    if not states:
+        print("No market data for that time")
+        return 1
+    state = states[-1]
+    print(f"Using the close of {state.day}: NIFTY {state.spot}, VIX {state.vix}\n")
+    waiting = 0
+    for idea, spec in specs:
+        p = propose(spec, state)
+        if not isinstance(p, Proposal):
+            waiting += 1
+            continue
+        best = "unlimited" if p.best_case == float("inf") else f"Rs {p.best_case:,.0f}"
+        print(f"{spec.id}  {idea}: {spec.describe()}")
+        for leg in p.legs:
+            print(f"    {'BUY ' if leg.side > 0 else 'SELL'} {leg.expiry} {leg.strike:g} "
+                  f"{leg.option_type} @ {leg.price}")
+        print(f"    one lot of {p.lot_size}: worst Rs {p.worst_case:,.0f}, best {best}, before costs\n")
+    print(f"{waiting} strategies would not trade. ALL ARE UNTESTED: do not act on them.")
+    return 0
+
+
 def run_crypto(args) -> int:
     settings = load_settings()
     with Store(settings.db_path, settings.raw_dir) as store:
@@ -304,6 +353,13 @@ def main() -> int:
     p.add_argument("--rows", type=int, default=15, help="driver headlines to list")
     p.add_argument("--no-update", action="store_true", help="only show what is stored")
     p.set_defaults(run=run_news)
+    p = commands.add_parser("generate", help="propose and screen option strategies")
+    p.add_argument("--count", type=int, default=45)
+    p.add_argument("--seed", type=int, default=1)
+    p.set_defaults(run=run_generate)
+    p = commands.add_parser("ideas", help="show what each strategy would do (untested)")
+    p.add_argument("--day", type=date.fromisoformat, help="as if on the morning after this day")
+    p.set_defaults(run=run_ideas)
     p = commands.add_parser("crypto", help="update BTC funding history (needs ccxt)")
     p.set_defaults(run=run_crypto)
     p = commands.add_parser("anomalies", help="score the latest day, or --day")

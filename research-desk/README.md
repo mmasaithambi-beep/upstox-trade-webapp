@@ -50,6 +50,16 @@ to catch corrections. `audit` exits with an error while known gaps remain.
 .venv/bin/python -m niftydesk news --no-update   # only show what is stored
 ```
 
+## Strategies
+
+```bash
+.venv/bin/python -m niftydesk generate                 # propose and screen strategies
+.venv/bin/python -m niftydesk ideas                    # what each would do next
+.venv/bin/python -m niftydesk ideas --day 2024-06-03   # or on a past morning
+```
+
+Everything these print is untested until component 5. Do not trade on it.
+
 ## Collect live data on Windows
 
 1. Install [Python](https://www.python.org/downloads/) 3.11 or newer.
