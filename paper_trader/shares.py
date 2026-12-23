@@ -129,7 +129,7 @@ def fresh():
     return dict(cash=START_CASH, positions={}, sell=[], buy=[], last_day=None, next_in=0, charges=0.0, equity=[])
 
 
-def step(s, m, log):
+def step(s, m, log, stop=None):
     """Advance the account by the market's newest day. Fills use orders decided on an earlier day only."""
     day = m.days[-1]
     for k, p in s["positions"].items():
@@ -166,7 +166,7 @@ def step(s, m, log):
             q = int(min(equity / HOLD, s["cash"] - 50) / (px * 1.0015))
             while q > 0 and q * px + charges(q * px, "BUY") > s["cash"]:
                 q -= 1
-            if q > 0:
+            if q > 0 and q * px >= equity / HOLD / 4:     # smaller orders lose too much to fixed charges
                 fee = charges(q * px, "BUY")
                 s["cash"] -= q * px + fee
                 s["charges"] += fee
@@ -175,7 +175,7 @@ def step(s, m, log):
                 s["buy"].remove(b)
                 continue
         if b["tries"] >= 5:
-            log.append(dict(day=day, event="BUY DROPPED", symbol=b["symbol"], why="not tradable or not enough cash for one share within 5 days"))
+            log.append(dict(day=day, event="BUY DROPPED", symbol=b["symbol"], why="not tradable, or not enough cash, within 5 days"))
             s["buy"].remove(b)
     if s["next_in"] <= 0:
         equity = s["cash"] + value(s)
@@ -188,6 +188,11 @@ def step(s, m, log):
             log.append(dict(day=day, event="DECISION", keep=[m.symbol[k] for k in keep], sell=[m.symbol[k] for k in s["sell"]], buy=[b["symbol"] for b in s["buy"]],
                             top=[[m.symbol[k], round(sc[k], 1), order.index(k) + 1] for k in order[:HOLD * 2]]))
             s["next_in"] = EVERY
+    for k, p in s["positions"].items() if stop else ():   # research only: ("cost" or "peak", fraction), sold at the next close
+        p["peak"] = max(p.get("peak", 0), p["price"] / p["factor"])
+        base = p["cost"] / p["factor"] if stop[0] == "cost" else p["peak"]
+        if p["price"] / p["factor"] < base * (1 - stop[1]) and k not in s["sell"]:
+            s["sell"].append(k)
     s["next_in"] -= 1
     s["last_day"] = day
     s["equity"].append([day, round(s["cash"] + value(s), 2)])

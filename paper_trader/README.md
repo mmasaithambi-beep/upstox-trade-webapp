@@ -183,8 +183,21 @@ this account only and has no stop-loss. Whole shares only, so a share costing ov
 decided at one close fill at the next trading day's official NSE close, 0.1% worse, with Upstox delivery brokerage, taxes and
 depository fees. Idle cash earns nothing. A late run gives the same result as daily runs. No code here can place an order.
 
-The same engine replayed from INR 1,00,000 gave 25.1% a year with a 46% drawdown for Apr 2011-2024 (23.8% and 50% when started
-28 trading days later), and 13.8% to 17.1% a year for four start dates in January 2025, with drawdowns of 18-28%.
+Winners are not trimmed, so one share can grow well past a tenth of the account (up to 32% in the replays). Orders under a
+quarter of a normal position are skipped because fixed charges would consume them.
+
+Replay of this engine from INR 1,00,000, average of 7 start days, with and without a stop (`tools/share_stops.py`). A stop is
+checked at the close and sold at the next close.
+
+| Stop | 2011-2024 per year / drawdown | 2025 to 22 Dec 2026 per year / drawdown |
+|---|---|---|
+| None (in use) | 26.5% / 45% | 21.7% / 21% (range 13.8% to 35.1%) |
+| 10% below buying price | 21.3% / 41% | 20.6% / 22% |
+| 20% below buying price | 24.5% / 41% | 19.2% / 23% |
+| 15% below highest close | 18.0% / 39% | 18.0% / 19% |
+| 20% below highest close | 21.7% / 38% | 19.2% / 22% |
+
+No stop tested raised the average return. The worst trade in every 2011-2024 variant was -94%: selling was impossible while the share fell.
 
 `paper_data/` holds `account.json` (balance and trades), `journal.jsonl` (every entry, exit and filtered signal),
 `state.json` (dashboard) and `reports/`. Delete the folder to reset the account.
