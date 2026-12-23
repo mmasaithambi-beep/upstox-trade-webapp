@@ -43,7 +43,14 @@ to catch corrections. `audit` exits with an error while known gaps remain.
 .venv/bin/python -m niftydesk study                        # do they predict anything?
 ```
 
-## Collect live option quotes on Windows
+## News
+
+```bash
+.venv/bin/python -m niftydesk news               # collect now, then show the last 24 hours
+.venv/bin/python -m niftydesk news --no-update   # only show what is stored
+```
+
+## Collect live data on Windows
 
 1. Install [Python](https://www.python.org/downloads/) 3.11 or newer.
 2. Download this repository (Code > Download ZIP) and extract it, for example to
@@ -55,9 +62,10 @@ powershell -ExecutionPolicy Bypass -File windows\setup.ps1
 ```
 
 It installs the desk, opens Notepad for your Upstox **Analytics Token**, and schedules
-quote collection (weekdays 09:10) and the daily download (21:15). Logs are in
-`data\logs`. On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python` in
-the commands above. To stop, delete the two "NiftyDesk" tasks in Task Scheduler.
+quote collection (weekdays 09:10), the daily download (21:15) and headlines (hourly).
+They run without a window; logs are in `data\logs`. To get newer code later, run
+`windows\update.ps1` the same way. It keeps your token and data. On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python` in
+the commands above. To stop, delete the "NiftyDesk" tasks in Task Scheduler.
 
 `doctor` prints the exact URLs it used. Open them in a browser and compare the
 NIFTY close yourself.

@@ -36,8 +36,8 @@ same allowlist. It has no API key and can reach only Binance's public funding hi
 | 0 | Architecture, safety, storage, experiment ledger | `core` | **Built** |
 | 1 | Historical and real-time data | `data` | **Built** |
 | 2 | Funding and volume anomalies | `anomaly` | **Built** |
-| 3 | News and sentiment | `news` | Next |
-| 4 | Strategy generation | `strategy` | |
+| 3 | News and sentiment | `news` | **Built** |
+| 4 | Strategy generation | `strategy` | Next |
 | 5 | Backtesting and transaction costs | `backtest`, `costs` | |
 | 6 | Independent validation | `validation` | |
 | 7 | Portfolio risk | `risk` | |
@@ -145,6 +145,31 @@ predictor. They describe conditions; they are not signals.
 **BTC funding is not loaded yet.** Binance refuses requests from the cloud server's
 location. The code is tested only against simulated replies. `ingest` tries it on each run
 and continues without it.
+
+## Component 3: news
+
+Seven Google News searches run hourly. A headline counts from when we first saw it. The
+feed's own date is stored but not trusted: on the first day a story from years ago
+("Nifty trades above 15,700") was served as new.
+
+Each headline is a **driver** (oil, RBI, Fed, FII flows, rupee...), a **recap** of what the
+Indian market already did, or **other** (single stocks, gold, tips), which is ignored.
+Only driver tone is meant as an input. Recap tone is price in another form.
+
+Direction is read with its subject: crude falling is +1, the rupee falling is -1.
+
+**Measured accuracy.** The rules were written from 110 headlines of 23 Dec 2026, frozen,
+then checked on 125 unseen ones that had been labelled first.
+
+| 66 relevant headlines | Correct | Opposite | Missed a tone |
+|---|---|---|---|
+| These rules (`words-1`) | 82% | 0 | 10 |
+| Plain up/down word count | 62% | 6 | 17 |
+| These rules, drivers only (26) | 77% | 0 | 6 |
+
+Limits: all from one day, and labelled by the AI that wrote the rules, not by independent
+people. `words-2` then fixed gaps seen in that test, so it has no unbiased figure yet.
+Whether tone predicts NIFTY is unknown and cannot be tested until months are collected.
 
 ## Design decisions
 

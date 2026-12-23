@@ -27,6 +27,10 @@ TABLES: dict[str, tuple[str, list[str]]] = {
         put_stock_long BIGINT, call_stock_short BIGINT, put_stock_short BIGINT,
         total_long BIGINT, total_short BIGINT""",
         ["trade_date", "participant"]),
+    # Headlines. available_at is when WE first saw one; stated_time is the feed's claim.
+    "news_items": ("""
+        item_id VARCHAR, title VARCHAR, source VARCHAR, stated_time TIMESTAMPTZ""",
+        ["item_id"]),
     # Crypto perpetual funding: a global risk-appetite input, not NIFTY data.
     "crypto_funding": ("""
         symbol VARCHAR, funding_time TIMESTAMPTZ, rate DOUBLE""",

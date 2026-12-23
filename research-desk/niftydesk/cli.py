@@ -6,6 +6,7 @@ import argparse
 import csv
 import io
 import json
+import sys
 import zipfile
 from datetime import date, datetime, timedelta
 
@@ -23,6 +24,8 @@ from .data.collector import collect
 from .data.ingest import ingest, rebuild
 from .data.live import snapshot
 from .data.schema import create_tables
+from .news.collect import update_news
+from .news.summary import news_tone, scored_headlines
 
 NSE = "https://nsearchives.nseindia.com/content"
 FORBIDDEN = (
@@ -225,6 +228,29 @@ def run_anomalies(args) -> int:
     return 0
 
 
+def run_news(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        if not args.no_update:
+            print("\n".join(update_news(store, ReadOnlyHttp())), "\n")
+        now = datetime.now(IST)
+        start = now - timedelta(hours=args.hours)
+        tone = news_tone(store.as_of(now), start)
+        d = scored_headlines(store.as_of(now), start)
+    print(f"{now:%d %b %H:%M} IST: {tone['headlines']} distinct headlines first seen in the last "
+          f"{args.hours:g} hours")
+    for kind, note in (("driver", "oil, RBI, Fed, FII flows and so on"),
+                       ("recap", "restates price; not a signal")):
+        value = tone[f"{kind}_tone"]
+        shown = f"{value:+.2f}" if value is not None else "too few"
+        print(f"  {kind} tone {shown} from {tone[f'{kind}_count']} ({note})")
+    print("\nDrivers, newest first (-1 bad for NIFTY, +1 good)")
+    for r in d[(d["kind"] == "driver") & (d["tone"] != 0)].iloc[::-1].head(args.rows).itertuples():
+        print(f"  {r.tone:+.1f}  {r.title[:95]}  [{r.why}]")
+    return 0
+
+
 def run_crypto(args) -> int:
     settings = load_settings()
     with Store(settings.db_path, settings.raw_dir) as store:
@@ -250,6 +276,7 @@ def run_study_command(args) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="niftydesk")
+    parser.add_argument("--log", help="append output to this file instead of the screen")
     commands = parser.add_subparsers(required=True)
 
     p = commands.add_parser("doctor", help="check safety, data access and records")
@@ -272,6 +299,11 @@ def main() -> int:
     p = commands.add_parser("collect", help="store snapshots until the market closes")
     p.add_argument("--every", type=float, default=5, help="minutes between snapshots")
     p.set_defaults(run=run_collect)
+    p = commands.add_parser("news", help="collect headlines and show their tone")
+    p.add_argument("--hours", type=float, default=24)
+    p.add_argument("--rows", type=int, default=15, help="driver headlines to list")
+    p.add_argument("--no-update", action="store_true", help="only show what is stored")
+    p.set_defaults(run=run_news)
     p = commands.add_parser("crypto", help="update BTC funding history (needs ccxt)")
     p.set_defaults(run=run_crypto)
     p = commands.add_parser("anomalies", help="score the latest day, or --day")
@@ -281,4 +313,7 @@ def main() -> int:
     p.set_defaults(run=run_study_command)
 
     args = parser.parse_args()
+    if args.log:  # used by scheduled tasks, which have no window
+        sys.stdout = sys.stderr = open(args.log, "a", encoding="utf-8", buffering=1)
+        print(f"\n--- {datetime.now(IST):%Y-%m-%d %H:%M} {' '.join(sys.argv[1:])}")
     return args.run(args)

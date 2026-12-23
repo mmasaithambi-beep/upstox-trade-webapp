@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import re
+import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -73,11 +74,20 @@ class AsOfView:
 
 
 class Store:
-    def __init__(self, db_path: Path | str, raw_dir: Path):
+    def __init__(self, db_path: Path | str, raw_dir: Path, wait_seconds: float = 60):
         if db_path != ":memory:":
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         self.raw_dir = raw_dir
-        self.con = duckdb.connect(str(db_path))
+        # DuckDB allows one program at a time. Scheduled tasks overlap briefly, so wait.
+        deadline = time.monotonic() + wait_seconds
+        while True:
+            try:
+                self.con = duckdb.connect(str(db_path))
+                break
+            except duckdb.IOException:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(1)
         self.con.execute("SET TimeZone = 'Asia/Kolkata'")
         self.con.execute(_SCHEMA)
 
