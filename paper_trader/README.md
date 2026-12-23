@@ -172,5 +172,19 @@ It made 30% or more in 4 of 14 years and lost money in 4. A fixed 1.5R target wo
 year. These shares' 2025-26 returns had already been seen in the monthly test above, so that period is not fully unseen. The
 2025-26 trade statistics count closed trades only; the yearly return includes positions still open.
 
+## Paper trading the monthly 10-share method (`shares.py`), started 23 Dec 2026
+
+```
+python3 -m paper_trader.shares    # processes every trading day since the last run; writes paper_data/shares/
+```
+
+Separate INR 1,00,000 simulated account, chosen by the owner over the stop-loss method. It replaces the one-position rule for
+this account only and has no stop-loss. Whole shares only, so a share costing over a tenth of the account is skipped. Orders
+decided at one close fill at the next trading day's official NSE close, 0.1% worse, with Upstox delivery brokerage, taxes and
+depository fees. Idle cash earns nothing. A late run gives the same result as daily runs. No code here can place an order.
+
+The same engine replayed from INR 1,00,000 gave 25.1% a year with a 46% drawdown for Apr 2011-2024 (23.8% and 50% when started
+28 trading days later), and 13.8% to 17.1% a year for four start dates in January 2025, with drawdowns of 18-28%.
+
 `paper_data/` holds `account.json` (balance and trades), `journal.jsonl` (every entry, exit and filtered signal),
 `state.json` (dashboard) and `reports/`. Delete the folder to reset the account.

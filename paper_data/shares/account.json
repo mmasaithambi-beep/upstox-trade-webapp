@@ -1,0 +1,66 @@
+{
+ "cash": 100000.0,
+ "positions": {},
+ "sell": [],
+ "buy": [
+  {
+   "key": "LAURUSLABS",
+   "symbol": "LAURUSLABS",
+   "tries": 0
+  },
+  {
+   "key": "CUPID",
+   "symbol": "CUPID",
+   "tries": 0
+  },
+  {
+   "key": "ATHERENERG",
+   "symbol": "ATHERENERG",
+   "tries": 0
+  },
+  {
+   "key": "STLTECH",
+   "symbol": "STLTECH",
+   "tries": 0
+  },
+  {
+   "key": "WELCORP",
+   "symbol": "WELCORP",
+   "tries": 0
+  },
+  {
+   "key": "RATNAVEER",
+   "symbol": "RATNAVEER",
+   "tries": 0
+  },
+  {
+   "key": "TFCILTD",
+   "symbol": "TFCILTD",
+   "tries": 0
+  },
+  {
+   "key": "SONACOMS",
+   "symbol": "SONACOMS",
+   "tries": 0
+  },
+  {
+   "key": "GLENMARK",
+   "symbol": "GLENMARK",
+   "tries": 0
+  },
+  {
+   "key": "ACUTAAS",
+   "symbol": "ACUTAAS",
+   "tries": 0
+  }
+ ],
+ "last_day": "2026-12-23",
+ "next_in": 20,
+ "charges": 0.0,
+ "equity": [
+  [
+   "2026-12-23",
+   100000.0
+  ]
+ ]
+}
