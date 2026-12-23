@@ -4,6 +4,8 @@ Market data is fetched with GET, over HTTPS, from an explicit list of host and
 path patterns. Everything else is refused *before* a connection is opened.
 Order, funds, portfolio and profile endpoints are not on the list, so the desk
 cannot reach them even if it is handed a token that could.
+
+The one thing it can send is a text message to its owner's Telegram chat (`TelegramSender`).
 """
 
 from __future__ import annotations
@@ -100,3 +102,42 @@ class ReadOnlyHttp:
             fetched_at=datetime.now(timezone.utc),
             last_modified=parsedate_to_datetime(modified) if modified else None,
         )
+
+
+class TelegramSender:
+    """Posts text to one Telegram chat. The address is fixed, so nothing else can be reached.
+
+    The bot's key is part of every Telegram address and `requests` puts addresses into its
+    errors, so no error or value from `requests` ever leaves this class.
+    """
+
+    def __init__(self, bot_token: str, session=None):
+        if not re.fullmatch(r"\d+:[A-Za-z0-9_-]{30,}", bot_token or ""):
+            raise ValueError("that is not a Telegram bot key; it looks like 123456:ABC-def...")
+        self._base = f"https://api.telegram.org/bot{bot_token}/"
+        self._session = session or requests.Session()
+
+    def _call(self, method: str, body: dict) -> dict | list:
+        problem = ""
+        try:
+            r = self._session.post(self._base + method, json=body, timeout=15, allow_redirects=False)
+            answer = r.json()
+            if r.status_code == 200 and answer.get("ok"):
+                return answer["result"]
+            problem = f"HTTP {r.status_code} {str(answer.get('description', ''))[:100]}"
+        except (requests.RequestException, ValueError, AttributeError, KeyError) as e:
+            problem = type(e).__name__
+        # Raised outside the handler so that the original error is not attached to it.
+        raise ConnectionError(f"Telegram: {problem}")
+
+    def send(self, chat_id: str, text: str) -> None:
+        self._call("sendMessage", {"chat_id": chat_id, "text": text,
+                                   "link_preview_options": {"is_disabled": True}})
+
+    def find_chat(self, code: str) -> str | None:
+        """The private chat in which someone sent exactly `code`. Used only during setup."""
+        for update in self._call("getUpdates", {"allowed_updates": ["message"]}):
+            message = update.get("message") or {}
+            if message.get("text", "").strip() == code and message["chat"]["type"] == "private":
+                return str(message["chat"]["id"])
+        return None

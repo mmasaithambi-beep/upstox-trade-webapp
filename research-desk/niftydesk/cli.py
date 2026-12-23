@@ -6,7 +6,9 @@ import argparse
 import csv
 import io
 import json
+import secrets
 import sys
+import time
 import zipfile
 from datetime import date, datetime, timedelta
 
@@ -15,9 +17,9 @@ from .anomaly.detect import detect, save_scores
 from .anomaly.features import FEATURES
 from .anomaly.study import Q_LIMIT, passes, run_study
 from .core.clock import HOLDOUT_START, IST, OPEN, available_at
-from .core.config import load_settings
+from .core.config import Settings, load_settings, save_to_env_file
 from .core.experiments import Ledger
-from .core.http import EgressBlocked, ReadOnlyHttp, check_url
+from .core.http import EgressBlocked, ReadOnlyHttp, TelegramSender, check_url
 from .core.store import Store
 from .costs.slippage import fill_price
 from .data.audit import audit, summary
@@ -29,6 +31,8 @@ from .news.collect import update_news
 from .news.summary import news_tone, scored_headlines
 from .backtest.drill import drill
 from .backtest.run import MIN_TRADES, backtest, last_trades, replay_holdout
+from .notify.messages import daily_message
+from .notify.outbox import add, collect_events, deliver
 from .paper.desk import PaperDesk
 from .risk.desk import RiskDesk
 from .strategy.build import Proposal, propose
@@ -126,14 +130,101 @@ def crypto_line(store: Store) -> str:
         return f"BTC funding: skipped, {str(e)[:160]}"
 
 
+def notify(store: Store, settings: Settings, daily: str | None = None) -> list[str]:
+    """Send what is due, if Telegram is set up. `daily` adds the day's check: "" if all went
+    well, else what failed. Never raises, because a message must not stop the desk's work."""
+    if not (settings.telegram_bot_token and settings.telegram_chat_id):
+        return []
+    try:
+        now = datetime.now(IST)
+        collect_events(store, now)
+        if daily is not None:
+            try:
+                open_today = exchange_calendar(ReadOnlyHttp())(now.date()) is not None
+            except Exception:
+                open_today = None
+            add(store, now, f"daily:{now:%Y-%m-%d}", daily_message(store, now, open_today, daily))
+        sender = TelegramSender(settings.telegram_bot_token)
+        return deliver(store, lambda: datetime.now(IST),
+                       lambda text: sender.send(settings.telegram_chat_id, text))
+    except Exception as e:
+        return [f"telegram: skipped, {type(e).__name__}: {e}"]
+
+
 def run_ingest(args) -> int:
     settings = load_settings()
     end = args.to or datetime.now(IST).date()
+    failure = "The download of NSE files stopped with an error"
     with Store(settings.db_path, settings.raw_dir) as store:
-        totals = ingest(store, ReadOnlyHttp(), args.start, end)
-        print("Done:", dict(totals) or "nothing new")
-        print(crypto_line(store))
+        create_tables(store)
+        try:
+            totals = ingest(store, ReadOnlyHttp(), args.start, end)
+            print("Done:", dict(totals) or "nothing new")
+            print(crypto_line(store))
+            failure = f"{totals['error']} NSE files could not be downloaded" if totals["error"] else ""
+        finally:
+            # The scheduled evening run reports the day; earlier runs by hand do not.
+            evening = datetime.now(IST).hour >= 20
+            print("\n".join(notify(store, settings, failure if evening else None)))
     return int(totals["error"] > 0)
+
+
+def run_telegram(args) -> int:
+    settings = load_settings()
+    try:
+        sender = TelegramSender(settings.telegram_bot_token or "")
+    except ValueError as e:
+        print(f"TELEGRAM_BOT_TOKEN in the .env file: {e}")
+        return 1
+    if args.setup:
+        code = f"{secrets.randbelow(10**6):06d}"
+        print(f"In Telegram, open your bot, press Start, and send it this code: {code}")
+        chat = None
+        for _ in range(100):  # five minutes
+            try:
+                if chat := sender.find_chat(code):
+                    break
+            except ConnectionError as e:
+                print(e)
+                if "401" in str(e) or "404" in str(e):
+                    print("Telegram does not know this bot key. Copy it again from BotFather.")
+                    return 1
+            time.sleep(3)
+        if not chat:
+            print("The code did not arrive. Run this again to get a new one.")
+            return 1
+        save_to_env_file("TELEGRAM_CHAT_ID", chat)
+        settings = load_settings()
+    if not settings.telegram_chat_id:
+        print("Run this first: python -m niftydesk telegram --setup")
+        return 1
+    try:
+        sender.send(settings.telegram_chat_id,
+                    "NIFTY research desk connected.\nIt sends paper trades, risk stops and a check "
+                    "every evening. If no check arrives by 21:45, the computer was off or the desk "
+                    "has a problem.\nIt never takes commands.")
+    except ConnectionError as e:
+        print(e)
+        return 1
+    with Store(settings.db_path, settings.raw_dir) as store:
+        print("\n".join(["Sent. Check your phone.", *notify(store, settings)]))
+    return 0
+
+
+def run_fingerprint(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        ledger = Ledger(store)
+        try:
+            found = ledger.contains(args.fingerprint.lower())
+        except ValueError as e:
+            print(e)
+            return 1
+        intact = not ledger.verify()
+    print("Found: the record still contains everything up to that message" if found and intact else
+          "NOT FOUND: the record was replaced or cut short" if not found else
+          "Found, but the record has other problems. Run `doctor`.")
+    return int(not (found and intact))
 
 
 def run_rebuild(args) -> int:
@@ -215,6 +306,7 @@ def run_collect(args) -> int:
                     lines += PaperDesk(store, calendar).step(datetime.now(IST))
                 except Exception as e:  # quotes must still be collected
                     lines.append(f"paper: skipped, {type(e).__name__}: {e}")
+            lines += notify(store, settings)
             return is_open, lines
 
     collect(take, args.every, log=lambda line: print(line, flush=True))
@@ -250,6 +342,7 @@ def run_news(args) -> int:
         create_tables(store)
         if not args.no_update:
             print("\n".join(update_news(store, ReadOnlyHttp())), "\n")
+            print("\n".join(notify(store, settings)))  # retries anything that failed earlier
         now = datetime.now(IST)
         start = now - timedelta(hours=args.hours)
         tone = news_tone(store.as_of(now), start)
@@ -528,6 +621,12 @@ def main() -> int:
     p.set_defaults(run=run_ideas)
     commands.add_parser("backtest", help="replay the usable strategies before 2025, with costs"
                         ).set_defaults(run=run_backtest)
+    p = commands.add_parser("telegram", help="send a test message to your phone")
+    p.add_argument("--setup", action="store_true", help="connect your chat first")
+    p.set_defaults(run=run_telegram)
+    p = commands.add_parser("fingerprint", help="is a fingerprint from Telegram in the record?")
+    p.add_argument("fingerprint")
+    p.set_defaults(run=run_fingerprint)
     commands.add_parser("paper", help="paper trades and what was decided"
                         ).set_defaults(run=run_paper)
     p = commands.add_parser("risk", help="risk limits, halts and a stress drill")

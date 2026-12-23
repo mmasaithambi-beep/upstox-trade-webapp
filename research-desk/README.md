@@ -93,6 +93,17 @@ Runs by itself inside `collect`, once `generate` has been run. To see what it di
 
 It uses pretend money and live quotes. No order is ever sent.
 
+## Telegram
+
+Create a bot with @BotFather in Telegram, then on Windows run `windows\telegram.ps1`, or put the
+key in `.env` and run:
+
+```bash
+.venv/bin/python -m niftydesk telegram --setup         # connect your chat
+.venv/bin/python -m niftydesk telegram                 # send a test message
+.venv/bin/python -m niftydesk fingerprint <text>       # check a daily fingerprint
+```
+
 ## Collect live data on Windows
 
 1. Install [Python](https://www.python.org/downloads/) 3.11 or newer.

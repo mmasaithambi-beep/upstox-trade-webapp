@@ -28,6 +28,8 @@ PAPER = PaperAccount()
 class Settings:
     data_dir: Path
     upstox_analytics_token: str | None = field(default=None, repr=False)
+    telegram_bot_token: str | None = field(default=None, repr=False)
+    telegram_chat_id: str | None = field(default=None, repr=False)
 
     @property
     def db_path(self) -> Path:
@@ -54,4 +56,14 @@ def load_settings(root: Path = ROOT) -> Settings:
     return Settings(
         data_dir=Path(env.get("NIFTYDESK_DATA_DIR") or root / "data"),
         upstox_analytics_token=env.get("UPSTOX_ANALYTICS_TOKEN") or None,
+        telegram_bot_token=env.get("TELEGRAM_BOT_TOKEN") or None,
+        telegram_chat_id=env.get("TELEGRAM_CHAT_ID") or None,
     )
+
+
+def save_to_env_file(name: str, value: str, root: Path = ROOT) -> None:
+    """Set one line of .env and leave every other line as it is."""
+    path = root / ".env"
+    lines = path.read_text().splitlines() if path.exists() else []
+    lines = [x for x in lines if x.split("=", 1)[0].strip() != name]
+    path.write_text("\n".join([*lines, f"{name}={value}"]) + "\n")

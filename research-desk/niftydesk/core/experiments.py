@@ -73,6 +73,13 @@ class Ledger:
         ).fetchone()
         return row[0] if row else GENESIS
 
+    def contains(self, fingerprint: str) -> bool:
+        """Was this (start of a) hash ever part of the record? Compare with a copy kept elsewhere."""
+        if len(fingerprint) < 12 or not set(fingerprint) <= set("0123456789abcdef"):
+            raise ValueError("a fingerprint is at least 12 characters of 0-9 and a-f")
+        return self._con.execute("SELECT count(*) FROM experiment_events WHERE starts_with(hash, ?)",
+                                 [fingerprint]).fetchone()[0] > 0
+
     def _append(self, experiment_id: str, event: str, payload: dict) -> None:
         # allow_nan=False: a NaN Sharpe ratio is a failed run, not a result.
         body = json.dumps(payload, sort_keys=True, allow_nan=False)

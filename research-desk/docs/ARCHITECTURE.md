@@ -42,8 +42,8 @@ same allowlist. It has no API key and can reach only Binance's public funding hi
 | 6 | Independent validation | `validation` | **Built** |
 | 7 | Portfolio risk | `risk` | **Built** |
 | 8 | Paper trading | `paper` | **Built** |
-| 9 | Telegram | `notify` | Next |
-| 10 | Daily report | `report` | |
+| 9 | Telegram | `notify` | **Built** |
+| 10 | Daily report | `report` | Next |
 
 ## How each requirement is enforced
 
@@ -321,6 +321,28 @@ which refuses 7 of the 51. **Under those rules it made Rs 8,126, not Rs 21,195.*
 Known limits: it has not yet run in a live session. It assumes one lot does not move the
 price and that all legs fill at once. If the computer is off in the closing half hour, that
 day's entry or exit is missed.
+
+## Component 9: Telegram notifications
+
+`notify` turns the record into short messages: a paper trade opened or closed, a risk halt, and
+one check every evening after the 21:15 download. It imports only `core`.
+
+- **Send only.** `TelegramSender` in `core/http.py` is the one place that may post anything, to
+  one fixed host. A test bans sending anywhere else. Incoming messages are read only during
+  setup, to find the chat in which the owner typed a one-time code.
+- **The bot key** lives in `.env`. Telegram puts it in every address, so errors from the network
+  library are replaced by plain ones that cannot contain it.
+- **Outbox.** Messages are queued in the database and marked sent only after Telegram accepts
+  them. Failures are retried by the next collect, ingest or hourly news run.
+- **Silence is a signal.** No evening check by 21:45 means the computer was off or the desk has
+  a problem. The check also lists missing quotes, missing NSE files and record damage.
+- **Fingerprint.** The evening check carries the start of the newest record hash. The database's
+  owner could rebuild the whole record or cut off its end unnoticed; a copy on the phone shows
+  it. Check one with `fingerprint <text>`.
+
+Known limits: not yet tested against Telegram itself, only a stand-in, because the build machine
+cannot reach it. A crash between sending and saving can repeat a message. Bot chats are not
+end-to-end encrypted.
 
 ## Design decisions
 

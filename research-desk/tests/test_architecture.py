@@ -27,6 +27,9 @@ ORDER_CALLS = {
 }
 
 
+SENDING = {"post", "put", "patch"}  # HTTP methods that send data
+
+
 def imports(tree, rel):
     """Absolute dotted names of everything a file imports."""
     package = ["niftydesk", *rel.parts[:-1]]
@@ -52,7 +55,11 @@ def violations(source, rel):
         if parts[0] == "niftydesk" and layer in ALLOWED_IMPORTS and parts[1:]:
             if parts[1] != layer and parts[1] not in ALLOWED_IMPORTS[layer]:
                 found.append(f"{layer} imports {parts[1]}")
+        if name.endswith("TelegramSender") and rel.as_posix() != "cli.py":
+            found.append("uses TelegramSender")
     for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr in SENDING and rel.as_posix() != "core/http.py":
+            found.append(f"sends with .{node.attr}")
         name = getattr(node, "attr", None) or getattr(node, "id", None)
         if name in ORDER_CALLS or name == "__import__":
             found.append(f"uses {name}")
@@ -72,6 +79,8 @@ def test_file_obeys_the_rules(path):
     ("strategy/a.py", "import requests"),
     ("strategy/a.py", "from urllib import request"),
     ("paper/broker.py", "client.place_order()"),
+    ("paper/a.py", "session.post(url)"),
+    ("paper/a.py", "from ..core.http import TelegramSender"),
     ("mystery/a.py", ""),
 ])
 def test_the_checker_catches_violations(rel, source):
