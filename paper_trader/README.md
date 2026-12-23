@@ -96,5 +96,22 @@ Reasons for caution: on 16 placebo datasets (features moved to unrelated dates) 
 the winner's Sharpe of 0.92 three times; in 2016-2024 the average 10-day return after a buy signal (0.51%) was lower than
 on other days (0.68%); 29 unseen trades are too few to rule out luck. Needs forward paper trading.
 
+## Rotation and option selling (`tools/opportunities.py`)
+
+Hurdle: an 8% fixed deposit. Idle money earns 6%. Chosen on data to 2024, tested once on 2025 to 22 Dec 2026.
+
+| | Design period, per year / drawdown | Unseen: total / per year / drawdown |
+|---|---|---|
+| Rotation: each month hold the strongest 2 of NIFTY 50, Next 50, Midcap 100, Bank, gold | 13.9% / 30% (2008-2024) | +34.8% / 16.4% / 20% |
+| Rotation, strongest 1 only | 15.0% / 30% | +59.2% / 26.5% / 29% (it simply held gold) |
+| Rotation without gold | 12.9% / 55% | +12.0% / 5.9% / 16% |
+| Selling NIFTY monthly put spreads, 5% at risk | 6.9% / 11% (2012-2024) | +7.0% / 3.5% / 5% |
+| NIFTY 50 buy and hold | 10.1% / 52% | +7.3% / 3.6% / 16% |
+| 8% fixed deposit | 8.0% / 0% | +16.4% / 8.0% / 0% |
+
+Rotation beat the deposit, but the unseen gain depended on gold: +37.7% in 2025, then -6.3% in 2026. Over rolling two-year
+windows in 2008-2024 it beat 8% about 75% of the time; the worst window returned 1.1%. Strength is the average 3, 6 and
+12-month return. Index returns exclude dividends; income tax and the INR 20 order fee are not modelled.
+
 `paper_data/` holds `account.json` (balance and trades), `journal.jsonl` (every entry, exit and filtered signal),
 `state.json` (dashboard) and `reports/`. Delete the folder to reset the account.
