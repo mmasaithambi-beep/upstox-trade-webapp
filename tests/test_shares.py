@@ -68,6 +68,17 @@ class Shares(unittest.TestCase):
         P.step(s | dict(next_in=9), m, log)
         self.assertFalse(any(x["event"] == "BUY" for x in log))
 
+    def test_stop_sells_at_the_next_close(self):
+        def go(fall):
+            m, s, log = P.Market(), P.fresh() | dict(next_in=99), []
+            s["positions"]["A"] = dict(symbol="A", qty=10, cost=100.0, fee=0.0, price=100.0, factor=1.0, bought="D0", missing=0)
+            for d, c in enumerate((100, fall, 70)):
+                m.add(f"D{d}", [("A", "INEA", c * 1.01, c * 1.02, c * 0.99, c, 1e8)])
+                P.step(s, m, log, P.STOP)
+            return [(x["event"], x["day"]) for x in log]
+        self.assertEqual(go(79), [("STOP HIT", "D1"), ("SELL", "D2")])
+        self.assertEqual(go(81), [("STOP HIT", "D2")])
+
     def test_charges(self):
         self.assertAlmostEqual(P.charges(10_000, "BUY"), 20 + .307 + .18 * 20.307 + 10 + 1.5, places=2)
         self.assertGreater(P.charges(10_000, "SELL"), 50)

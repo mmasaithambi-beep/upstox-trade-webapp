@@ -5,7 +5,7 @@ python3 -m paper_trader.shares replay DIR   # run the same engine over a folder 
 
 Every 21 trading days: from the 200 most-traded NSE shares of the past six months, rank by (6-month + 12-month return) /
 volatility. Hold 10; keep a holding while it stays in the top 20. Decide at one close, fill at the next trading day's
-official close. Running late gives the same trades as running every day, because only NSE's end-of-day files are used.
+official close. A close 20% below the buying price is sold at the next close; that cash waits for the next review. Running late gives the same trades as running every day, because only NSE's end-of-day files are used.
 """
 import csv, glob, gzip, io, json, os, sys, time, urllib.error, urllib.request, zipfile
 from collections import defaultdict
@@ -17,6 +17,7 @@ from . import feeds
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA, CACHE = os.path.join(ROOT, "paper_data", "shares"), os.path.join(ROOT, ".cache", "nse")
 START_CASH, HOLD, EVERY, POOL = 100_000.0, 10, 21, 200
+STOP = ("cost", 0.20)                                    # sell once a close is 20% below the buying price (owner's choice)
 SLIP = 0.001                                              # paid on both sides, on top of the official close
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Safari/537.36"}
 SPLITS = sorted({a / b for b in range(2, 11) for a in range(1, b)} | {1 / 20, 2 / 15})
@@ -188,11 +189,12 @@ def step(s, m, log, stop=None):
             log.append(dict(day=day, event="DECISION", keep=[m.symbol[k] for k in keep], sell=[m.symbol[k] for k in s["sell"]], buy=[b["symbol"] for b in s["buy"]],
                             top=[[m.symbol[k], round(sc[k], 1), order.index(k) + 1] for k in order[:HOLD * 2]]))
             s["next_in"] = EVERY
-    for k, p in s["positions"].items() if stop else ():   # research only: ("cost" or "peak", fraction), sold at the next close
+    for k, p in s["positions"].items() if stop else ():   # ("cost" or "peak", fraction), sold at the next close
         p["peak"] = max(p.get("peak", 0), p["price"] / p["factor"])
         base = p["cost"] / p["factor"] if stop[0] == "cost" else p["peak"]
         if p["price"] / p["factor"] < base * (1 - stop[1]) and k not in s["sell"]:
             s["sell"].append(k)
+            log.append(dict(day=day, event="STOP HIT", symbol=p["symbol"], price=p["price"], bought_at=round(p["cost"], 2)))
     s["next_in"] -= 1
     s["last_day"] = day
     s["equity"].append([day, round(s["cash"] + value(s), 2)])
@@ -224,8 +226,8 @@ def report(s, nifty):
          f"| Largest fall from a peak | {dd:.2%} |", f"| Same money in an 8% deposit | {fd:,.2f} |"]
     if nifty.get(str(a)) and nifty.get(str(b)):
         L.append(f"| Same money in NIFTY 50 | {START_CASH * nifty[str(b)] / nifty[str(a)]:,.2f} |")
-    L += ["", "## Holdings", "", "| Share | Qty | Bought | Cost | Price | Profit |", "|---|---|---|---|---|---|"]
-    L += [f"| {p['symbol']} | {p['qty']} | {p['bought']} | {p['cost']:,.2f} | {p['price']:,.2f} | {(p['price'] - p['cost']) * p['qty'] - p['fee']:+,.2f} |" for p in s["positions"].values()] or ["| none | | | | | |"]
+    L += ["", "## Holdings", "", "| Share | Qty | Bought | Cost | Stop | Price | Profit |", "|---|---|---|---|---|---|---|"]
+    L += [f"| {p['symbol']} | {p['qty']} | {p['bought']} | {p['cost']:,.2f} | {p['cost'] * (1 - STOP[1]):,.2f} | {p['price']:,.2f} | {(p['price'] - p['cost']) * p['qty'] - p['fee']:+,.2f} |" for p in s["positions"].values()] or ["| none | | | | | | |"]
     L += ["", "## Orders waiting for the next close", "", "Sell: " + (", ".join(s["positions"][k]["symbol"] for k in s["sell"]) or "none"),
           "", "Buy: " + (", ".join(b["symbol"] for b in s["buy"]) or "none"), "", f"Next monthly review: after {s['next_in'] + 1} more trading days."]
     return "\n".join(L) + "\n"
@@ -257,7 +259,7 @@ def update():
         if str(d) == s["last_day"]:
             rebase(s, m)
         if (str(d) > s["last_day"]) if s["last_day"] else d == days[-1]:
-            step(s, m, log)
+            step(s, m, log, STOP)
     return s, log, nifty, path
 
 
@@ -269,7 +271,7 @@ def replay(folder, start="2011-04-01", end="2099"):
             break
         m.add(d, read(f))
         if d >= start:
-            step(s, m, log)
+            step(s, m, log, STOP)
     return s, log
 
 

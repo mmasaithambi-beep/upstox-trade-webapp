@@ -179,7 +179,7 @@ python3 -m paper_trader.shares    # processes every trading day since the last r
 ```
 
 Separate INR 1,00,000 simulated account, chosen by the owner over the stop-loss method. It replaces the one-position rule for
-this account only and has no stop-loss. Whole shares only, so a share costing over a tenth of the account is skipped. Orders
+this account only. Stop-loss (owner's choice): a close 20% below the buying price is sold at the next close. Whole shares only, so a share costing over a tenth of the account is skipped. Orders
 decided at one close fill at the next trading day's official NSE close, 0.1% worse, with Upstox delivery brokerage, taxes and
 depository fees. Idle cash earns nothing. A late run gives the same result as daily runs. No code here can place an order.
 
@@ -191,9 +191,9 @@ checked at the close and sold at the next close.
 
 | Stop | 2011-2024 per year / drawdown | 2025 to 22 Dec 2026 per year / drawdown |
 |---|---|---|
-| None (in use) | 26.5% / 45% | 21.7% / 21% (range 13.8% to 35.1%) |
+| None | 26.5% / 45% | 21.7% / 21% (range 13.8% to 35.1%) |
 | 10% below buying price | 21.3% / 41% | 20.6% / 22% |
-| 20% below buying price | 24.5% / 41% | 19.2% / 23% |
+| 20% below buying price (in use) | 24.5% / 41% | 19.2% / 23% |
 | 15% below highest close | 18.0% / 39% | 18.0% / 19% |
 | 20% below highest close | 21.7% / 38% | 19.2% / 22% |
 

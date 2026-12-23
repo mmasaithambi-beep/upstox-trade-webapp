@@ -14,9 +14,9 @@ Prices as of 2026-12-23 (NSE official close). Started 2026-12-23.
 
 ## Holdings
 
-| Share | Qty | Bought | Cost | Price | Profit |
-|---|---|---|---|---|---|
-| none | | | | | |
+| Share | Qty | Bought | Cost | Stop | Price | Profit |
+|---|---|---|---|---|---|---|
+| none | | | | | | |
 
 ## Orders waiting for the next close
 
