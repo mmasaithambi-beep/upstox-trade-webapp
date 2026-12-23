@@ -113,5 +113,17 @@ Rotation beat the deposit, but the unseen gain depended on gold: +37.7% in 2025,
 windows in 2008-2024 it beat 8% about 75% of the time; the worst window returned 1.1%. Strength is the average 3, 6 and
 12-month return. Index returns exclude dividends; income tax and the INR 20 order fee are not modelled.
 
+### When gold and shares fall together (`tools/defence.py`)
+
+NIFTY and gold both fell in 28 of 188 months (15%); both fell over 3% in four: Oct 2008, Nov 2016, Mar 2026, Sep 2026.
+
+| Rotation variant | 2008-2024 per year / drawdown | 2025-2026 per year / drawdown (already seen) | 2026 only |
+|---|---|---|---|
+| Always invested | 13.9% / 30% | 16.3% / 20% | -6.3% |
+| Move to cash under the 200-day average, checked weekly | 12.7% / 20% | 14.3% / 18% | -7.4% |
+| Smaller positions when volatile (10% target) | 9.7% / 23% | 18.6% / 12% | -0.8% |
+| Start with 50% rotation, 50% in an 8% deposit | 11.0% / 16% | 12.2% / 11% | +0.8% |
+| Start with 33% rotation, 67% in an 8% deposit | 9.7% / 11% | 10.8% / 8% | +3.1% |
+
 `paper_data/` holds `account.json` (balance and trades), `journal.jsonl` (every entry, exit and filtered signal),
 `state.json` (dashboard) and `reports/`. Delete the folder to reset the account.
