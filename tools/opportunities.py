@@ -29,12 +29,15 @@ END = "2027" if HOLD else "2025"
 
 def closes():
     P = {n: {str(feeds.day(x["t"])): x["c"] for x in B.history(k, "days", 1, 3000, date(2005, 1, 1)) if x["c"] > 0} for n, k in KEYS.items()}
+    # Upstox has no gold prices for 2011-2014; Yahoo's match it elsewhere, so they fill the hole.
+    for x in feeds.yahoo("GOLDBEES.NS", "1d", "20y"):
+        P["GOLD"].setdefault(str(feeds.day(x["t"])), x["c"])
     days = [d for d in sorted(set.intersection(*[set(v) for v in P.values()])) if d < END]
+    gaps = [(a, b) for a, b in zip(days, days[1:]) if (date.fromisoformat(b) - date.fromisoformat(a)).days > 15]
+    assert not gaps, f"hole in price history: {gaps}"
     out = {n: [v[d] for d in days] for n, v in P.items()}
-    g = out["GOLD"]                                       # the source changes scale on 2015-01-01: remove that jump
-    i = next(i for i, d in enumerate(days) if d >= "2015-01-01")
-    k = g[i] / g[i - 1]
-    out["GOLD"] = [x * k if j < i else x for j, x in enumerate(g)]
+    jump = [(n, d) for n, v in out.items() for a, b, d in zip(v, v[1:], days[1:]) if not 0.75 < b / a < 1.25]
+    assert not jump, f"bad price: {jump}"
     return days, out
 
 

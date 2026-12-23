@@ -102,10 +102,10 @@ Hurdle: an 8% fixed deposit. Idle money earns 6%. Chosen on data to 2024, tested
 
 | | Design period, per year / drawdown | Unseen: total / per year / drawdown |
 |---|---|---|
-| Rotation: each month hold the strongest 2 of NIFTY 50, Next 50, Midcap 100, Bank, gold | 13.9% / 30% (2008-2024) | +34.8% / 16.4% / 20% |
-| Rotation, strongest 1 only | 15.0% / 30% | +59.2% / 26.5% / 29% (it simply held gold) |
-| Rotation without gold | 12.9% / 55% | +12.0% / 5.9% / 16% |
-| Selling NIFTY monthly put spreads, 5% at risk | 6.9% / 11% (2012-2024) | +7.0% / 3.5% / 5% |
+| Rotation: each month hold the strongest 2 of NIFTY 50, Next 50, Midcap 100, Bank, gold | 15.6% / 30% (2008-2024) | +34.8% / 16.4% / 20% |
+| Rotation, strongest 1 only | 16.3% / 31% | +59.2% / 26.5% / 29% (it simply held gold) |
+| Rotation without gold | 13.0% / 55% | +12.0% / 5.9% / 16% |
+| Selling NIFTY monthly put spreads, 5% at risk | 7.1% / 11% (2012-2024) | +7.0% / 3.5% / 5% |
 | NIFTY 50 buy and hold | 10.1% / 52% | +7.3% / 3.6% / 16% |
 | 8% fixed deposit | 8.0% / 0% | +16.4% / 8.0% / 0% |
 
@@ -115,15 +115,44 @@ windows in 2008-2024 it beat 8% about 75% of the time; the worst window returned
 
 ### When gold and shares fall together (`tools/defence.py`)
 
-NIFTY and gold both fell in 28 of 188 months (15%); both fell over 3% in four: Oct 2008, Nov 2016, Mar 2026, Sep 2026.
+NIFTY and gold both fell in 35 of 236 months (15%); both fell over 3% in six: Oct 2008, Dec 2011, Feb 2013, Nov 2016, Mar 2026, Sep 2026.
 
 | Rotation variant | 2008-2024 per year / drawdown | 2025-2026 per year / drawdown (already seen) | 2026 only |
 |---|---|---|---|
-| Always invested | 13.9% / 30% | 16.3% / 20% | -6.3% |
-| Move to cash under the 200-day average, checked weekly | 12.7% / 20% | 14.3% / 18% | -7.4% |
-| Smaller positions when volatile (10% target) | 9.7% / 23% | 18.6% / 12% | -0.8% |
-| Start with 50% rotation, 50% in an 8% deposit | 11.0% / 16% | 12.2% / 11% | +0.8% |
-| Start with 33% rotation, 67% in an 8% deposit | 9.7% / 11% | 10.8% / 8% | +3.1% |
+| Always invested | 15.6% / 30% | 16.3% / 20% | -6.3% |
+| Move to cash under the 200-day average, checked weekly | 13.4% / 24% | 14.3% / 18% | -7.4% |
+| Smaller positions when volatile (10% target) | 11.3% / 23% | 18.6% / 12% | -0.8% |
+| Start with 50% rotation, 50% in an 8% deposit | 12.8% / 15% | 12.2% / 11% | +0.8% |
+| Start with 33% rotation, 67% in an 8% deposit | 11.5% / 11% | 10.8% / 8% | +3.1% |
+
+Correction: the first version of the two tables above missed gold prices for 2011-2014; they are now filled from Yahoo.
+
+## Futures and bought options (`tools/instruments.py`)
+
+Unleveraged futures give the same return as the index view behind them. All settings shown in the script; none selected.
+
+| | 2012-2024 per year / drawdown | 2025-2026 per year / drawdown |
+|---|---|---|
+| NIFTY futures, long above 20/50/100/200-day average | 6.6% to 11.0% / 14-24% | -0.2% to 5.6% / 8-11% |
+| BANK NIFTY futures, same | 10.6% to 14.7% / 18-22% | 2.3% to 14.1% / 5-12% |
+| NIFTY futures, long and short | -0.4% to 7.1% / 28-40% | -4.4% to 7.5% / 14-23% |
+| Buy monthly at-the-money option by trend, 5% premium | 2.2% to 7.2% / 38-54% | -15.5% to 27.9% / 24-46% |
+
+## Individual shares (`tools/fetch_cash.py`, `tools/stocks.py`)
+
+Each month, from the 200 most-traded NSE shares at that time (delisted companies included), hold the 10 with the best
+6 + 12-month return divided by volatility. Next-day close, 0.25% cost per side, chosen on data to 2024 from 16 settings.
+
+| | Apr 2011-2024 | Unseen 2025 to 22 Dec 2026 | 2025 only | 2026 only |
+|---|---|---|---|---|
+| 10 shares | 28.2% a year, drawdown 41% | +20.0% (9.6% a year), drawdown 25% | -4.6% | +40.4% |
+| Same, double costs | 26.4% a year | +16.1% (7.7% a year) | | |
+| 20 shares | 23.8% a year, drawdown 40% | +20.9% (10.1% a year), drawdown 20% | -0.7% | +25.6% |
+| NIFTY 50 | 10.7% a year, drawdown 38% | +7.3% (3.6% a year), drawdown 16% | | |
+
+The unseen result depends on the rebalance day: 3.5% to 16.5% a year for 10 shares. After the first unseen run an audit found
+ordinary 20% crashes treated as 4:5 bonuses; fixing it moved the unseen total from 20.2% to 20.0% and did not change the
+chosen rule. Dividends, demerger value, income tax and lower-circuit lockups are not modelled.
 
 `paper_data/` holds `account.json` (balance and trades), `journal.jsonl` (every entry, exit and filtered signal),
 `state.json` (dashboard) and `reports/`. Delete the folder to reset the account.
