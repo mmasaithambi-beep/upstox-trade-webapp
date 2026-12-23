@@ -58,7 +58,14 @@ to catch corrections. `audit` exits with an error while known gaps remain.
 .venv/bin/python -m niftydesk ideas --day 2024-06-03   # or on a past morning
 ```
 
-Everything these print is untested until component 5. Do not trade on it.
+Then replay the usable ones on data before 2025, with charges and slippage:
+
+```bash
+.venv/bin/python -m niftydesk backtest                 # results for every strategy
+.venv/bin/python -m niftydesk trades 8081b2acb3        # each trade behind one result
+```
+
+Nothing here is accepted until component 6 has validated it. Do not trade on it.
 
 ## Collect live data on Windows
 

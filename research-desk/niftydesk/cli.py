@@ -26,6 +26,7 @@ from .data.live import snapshot
 from .data.schema import create_tables
 from .news.collect import update_news
 from .news.summary import news_tone, scored_headlines
+from .backtest.run import MIN_TRADES, backtest, last_trades
 from .strategy.build import Proposal, propose
 from .strategy.generate import generate, stored
 from .strategy.market import market_states
@@ -270,6 +271,47 @@ def run_generate(args) -> int:
     return 0
 
 
+def run_backtest(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        rows = backtest(store, settings.data_dir / "evidence")
+    if not rows:
+        print("No strategies stored. Run `generate` first.")
+        return 1
+    print("One lot per trade, data before", HOLDOUT_START, "only. Rupees.\n")
+    print(f"{'strategy':<11}{'trades':>6}{'wins':>6}{'gross':>9}{'slippage':>9}{'charges':>9}"
+          f"{'NET':>9}{'2x slip':>9}{'drawdown':>9}{'t':>6}  idea")
+    for r in sorted(rows, key=lambda r: -r.get("net", 0)):
+        if not r["trades"]:
+            print(f"{r['strategy_id']:<11}{0:>6}  no trades: {r['not_traded']}")
+            continue
+        few = "  (too few trades to judge)" if r["trades"] < MIN_TRADES else ""
+        print(f"{r['strategy_id']:<11}{r['trades']:>6}{r['wins'] / r['trades']:>6.0%}{r['gross']:>9,}"
+              f"{r['slippage']:>9,}{r['charges']:>9,}{r['net']:>9,}{r['net_double_slippage']:>9,}"
+              f"{r['drawdown']:>9,}{r['t'] or 0:>6.2f}  {r['idea']}: {r['describe']}{few}")
+    print(f"\n{sum(r.get('net', 0) > 0 for r in rows)} of {len(rows)} made money after costs. "
+          "Some would by luck alone; none is accepted until component 6 has checked it.")
+    return 0
+
+
+def run_trades(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        trades = last_trades(store, args.strategy)
+    if trades is None:
+        print("No finished backtest for that strategy")
+        return 1
+    for t in trades:
+        print(f"decided {t['decided']}, in {t['entered']}, out {t['exited']} ({t['why']}), "
+              f"{t['quantity']} units: gross {t['gross']:,.0f}, slippage {t['slippage']:,.0f}, "
+              f"charges {t['charges']:,.0f}, NET {t['net']:,.0f}")
+        for side, kind, strike, a, b in t["legs"]:
+            print(f"    {'BUY ' if side > 0 else 'SELL'} {t['expiry']} {strike:g} {kind}: "
+                  f"{a} -> {b:g}")
+    return 0
+
+
 def run_ideas(args) -> int:
     """What each usable strategy would do next. For inspection only."""
     settings = load_settings()
@@ -296,7 +338,7 @@ def run_ideas(args) -> int:
             print(f"    {'BUY ' if leg.side > 0 else 'SELL'} {leg.expiry} {leg.strike:g} "
                   f"{leg.option_type} @ {leg.price}")
         print(f"    one lot of {p.lot_size}: worst Rs {p.worst_case:,.0f}, best {best}, before costs\n")
-    print(f"{waiting} strategies would not trade. ALL ARE UNTESTED: do not act on them.")
+    print(f"{waiting} strategies would not trade. NONE HAS BEEN VALIDATED: do not act on them.")
     return 0
 
 
@@ -357,9 +399,14 @@ def main() -> int:
     p.add_argument("--count", type=int, default=45)
     p.add_argument("--seed", type=int, default=1)
     p.set_defaults(run=run_generate)
-    p = commands.add_parser("ideas", help="show what each strategy would do (untested)")
+    p = commands.add_parser("ideas", help="show what each strategy would do (not validated)")
     p.add_argument("--day", type=date.fromisoformat, help="as if on the morning after this day")
     p.set_defaults(run=run_ideas)
+    commands.add_parser("backtest", help="replay the usable strategies before 2025, with costs"
+                        ).set_defaults(run=run_backtest)
+    p = commands.add_parser("trades", help="every trade in a strategy's latest backtest")
+    p.add_argument("strategy")
+    p.set_defaults(run=run_trades)
     p = commands.add_parser("crypto", help="update BTC funding history (needs ccxt)")
     p.set_defaults(run=run_crypto)
     p = commands.add_parser("anomalies", help="score the latest day, or --day")

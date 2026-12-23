@@ -38,8 +38,8 @@ same allowlist. It has no API key and can reach only Binance's public funding hi
 | 2 | Funding and volume anomalies | `anomaly` | **Built** |
 | 3 | News and sentiment | `news` | **Built** |
 | 4 | Strategy generation | `strategy` | **Built** |
-| 5 | Backtesting and transaction costs | `backtest`, `costs` | Next |
-| 6 | Independent validation | `validation` | |
+| 5 | Backtesting and transaction costs | `backtest`, `costs` | **Built** |
+| 6 | Independent validation | `validation` | Next |
 | 7 | Portfolio risk | `risk` | |
 | 8 | Paper trading | `paper` | |
 | 9 | Telegram | `notify` | |
@@ -192,6 +192,37 @@ without being able to run code.
   without the 2020 crash. It uses the same data, so it needs the holdout to be believed.
 
 The previous day's closing prices choose strikes and estimate risk. They are not fills.
+
+## Component 5: backtesting
+
+`backtest/engine.py` replays one strategy with one lot and one position at a time: decide in
+the evening, enter at the next session's close, and exit at the close after the one where a
+target or stop was seen. A leg must have traded at least 100 contracts on the day of any fill.
+
+- **Why closing prices.** NSE's option close averages the last half hour. For one expiry,
+  closes agree with each other within about 3 points; opening prices disagree by 15 to 20,
+  more than most of these spreads earn.
+- **Charges** (`costs/charges.py`) follow the date of each trade. STT and exchange rates come
+  from NSE circulars named in the file. SEBI, stamp duty, GST and Upstox's Rs 20 per order
+  do not come from primary documents.
+- **Slippage is an assumption**: 1% of the price or half a point per leg, whichever is larger.
+  Results at double that are shown too. Replace it once the collector has live quotes.
+- **Late files.** A file stamped after the next open cannot be decided from, but its prices
+  can fill, mark or close a trade, because they were on screen during the session.
+- **Settlement** uses NSE's final settlement level, or the NIFTY close where NSE's column does
+  not hold it (2019, 5 days in 2020).
+- Data from 2025 on is never read. Every strategy is its own ledger entry.
+
+Result: 9 of 33 made money after costs, the best with t = 0.61. With 33 attempts and no real
+edge, the best t would typically be near 2, so **none shows evidence of an edge**. Over all
+33, trades made Rs 1.70 lakh before costs and lost Rs 6.28 lakh after them.
+
+The backtest was run three times on the same 33 strategies: the second run changed only how
+`t` is measured, and the third added fills from late files. All 99 entries stay in the ledger;
+component 6 should count distinct strategies.
+
+Known limits: an early exit can cost more than the stated risk, because that is worked out at
+expiry (89 trades did, 2 lost over Rs 10,000). Margin is not modelled.
 
 ## Design decisions
 

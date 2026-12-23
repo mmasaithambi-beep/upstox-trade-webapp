@@ -15,6 +15,9 @@ from ..core.store import AsOfView
 MIN_CONTRACTS = 100  # an option must have traded this many contracts to be considered
 VIX_DAYS, TREND_DAYS = 252, 50
 
+# (expiry, option type) -> {strike: close}, only options that really traded
+Chain = dict[tuple[date, str], dict[float, float]]
+
 
 @dataclass(frozen=True)
 class MarketState:
@@ -25,8 +28,7 @@ class MarketState:
     futures: tuple[tuple[date, float], ...]  # (expiry, close)
     signals: dict[str, float]
     lots: dict[date, int]
-    # (expiry, option type) -> {strike: close}, only options that really traded
-    chain: dict[tuple[date, str], dict[float, float]] = field(repr=False)
+    chain: Chain = field(repr=False)
 
     def forward(self, expiry: date) -> float:
         """NIFTY's expected level at `expiry`, from the futures premium."""
@@ -81,17 +83,31 @@ def market_states(view: AsOfView, since: date | None = None) -> list[MarketState
             continue
         extra = {name: float(series[day]) for name, series in
                  (("vix_rank", rank), ("trend", trend)) if not np.isnan(series[day])}
-        chain: dict[tuple[date, str], dict[float, float]] = {}
-        for (expiry, kind), g in chain_rows.groupby(["expiry", "option_type"]):
-            chain[(expiry.date(), kind)] = dict(zip(g["strike"], g["close"]))
         lots = chain_rows.dropna(subset=["lot_size"]).groupby("expiry")["lot_size"].first()
         states.append(MarketState(
             day=day.date(), next_day=nxt.date() if nxt is not None else None,
             spot=float(nifty["close"][day]), vix=float(vix["close"][day]),
             futures=tuple((f.expiry.date(), f.close) for f in futures_by_day[day].itertuples()),
             signals={**signals.get(day, {}), **extra},
-            lots={e.date(): int(n) for e, n in lots.items()}, chain=chain))
+            lots={e.date(): int(n) for e, n in lots.items()}, chain=_chain(chain_rows)))
     return states
+
+
+def traded_prices(view: AsOfView) -> dict[date, Chain]:
+    """Every session's closing prices, for replaying trades and never for deciding them.
+
+    Includes sessions whose FILE came out too late to decide from: the prices themselves
+    were on screen during the session, so a trade could still be entered or closed.
+    """
+    options = view.read("fo_daily", kind="OPT", columns=[
+        "trade_date", "expiry", "strike", "option_type", "close", "contracts"])
+    options = options[options["contracts"] >= MIN_CONTRACTS]
+    return {day.date(): _chain(rows) for day, rows in options.groupby("trade_date")}
+
+
+def _chain(rows: pd.DataFrame) -> Chain:
+    return {(expiry.date(), kind): dict(zip(g["strike"], g["close"]))
+            for (expiry, kind), g in rows.groupby(["expiry", "option_type"])}
 
 
 def _open(day: pd.Timestamp) -> datetime:
