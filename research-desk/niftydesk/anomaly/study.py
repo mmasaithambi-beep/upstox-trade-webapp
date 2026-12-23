@@ -12,6 +12,10 @@ The p-value comes from sliding the flags along the calendar by every possible of
 and counting how often chance alignment does as well. This keeps flags as clustered
 as they really are. Because many combinations are tried at once, p-values are then
 adjusted (Benjamini-Hochberg) into q-values.
+
+`gap_calm` and `p_calm` repeat the test without the 2020 crash. A result that needs
+the crash describes one event, not a pattern. This check was added after the first run
+showed exactly that, which is why the ledger holds a run without it.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from . import detect as detector
 
 MIN_EVENTS = 15
 Q_LIMIT = 0.10
+CRASH = ("2020-02-15", "2020-06-30")
 PIT_SOURCES = ("fo_daily", "index_daily", "participant_oi", "crypto_funding")
 
 
@@ -79,11 +84,20 @@ def event_study(scores: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
                     row["after_flag"] = x[flags].mean()
                     row["after_other"] = x[~flags].mean()
                     row["gap"], row["p"] = shift_test(flags.to_numpy(), x)
+                    calm = ((d.index < CRASH[0]) | (d.index > CRASH[1]))
+                    if 0 < flags[calm].sum() < calm.sum():
+                        row["gap_calm"], row["p_calm"] = shift_test(flags[calm].to_numpy(), x[calm])
                 rows.append(row)
     out = pd.DataFrame(rows).reindex(columns=[
-        "feature", "side", "outcome", "days", "events", "after_flag", "after_other", "gap", "p"])
+        "feature", "side", "outcome", "days", "events", "after_flag", "after_other", "gap", "p",
+        "gap_calm", "p_calm"])
     out["q"] = adjust(out["p"].dropna()).reindex(out.index)
     return out
+
+
+def passes(results: pd.DataFrame) -> pd.Series:
+    """Significant after adjustment, and still visible without the 2020 crash."""
+    return (results["q"] <= Q_LIMIT) & (results["p_calm"] <= 0.05)
 
 
 def run_study(store: Store, evidence_dir: Path) -> tuple[pd.DataFrame, str]:
@@ -96,7 +110,7 @@ def run_study(store: Store, evidence_dir: Path) -> tuple[pd.DataFrame, str]:
         ).fetchall()}
     params = {"window": detector.WINDOW, "expiry_window": detector.EXPIRY_WINDOW,
               "threshold": detector.THRESHOLD, "min_events": MIN_EVENTS,
-              "data_before": HOLDOUT_START.isoformat()}
+              "data_before": HOLDOUT_START.isoformat(), "crash_excluded": CRASH}
     with Ledger(store).run(
         "anomaly_event_study", "Flagged days are followed by an unusual next session",
         params, [store.manifest(shas)],
@@ -109,6 +123,7 @@ def run_study(store: Store, evidence_dir: Path) -> tuple[pd.DataFrame, str]:
         run.finish({
             "tests": len(tested), "too_few_events": len(results) - len(tested),
             "below_q_limit": int((tested["q"] <= Q_LIMIT).sum()),
+            "also_without_crash": int(passes(tested).sum()),
             "rows": json.loads(tested.to_json(orient="records")),
         }, path)
     return results, run.id

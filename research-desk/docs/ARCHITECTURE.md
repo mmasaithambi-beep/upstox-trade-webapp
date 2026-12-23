@@ -26,8 +26,8 @@
                              daily report ──► Telegram
 ```
 
-\* CCXT has its own network layer. It will be confined to one file, created
-without API keys, and limited to public funding-rate calls.
+\* CCXT builds its request, but its network call is replaced with ours, so it obeys the
+same allowlist. It has no API key and can reach only Binance's public funding history.
 
 ## Components
 
@@ -35,8 +35,8 @@ without API keys, and limited to public funding-rate calls.
 |---|---|---|---|
 | 0 | Architecture, safety, storage, experiment ledger | `core` | **Built** |
 | 1 | Historical and real-time data | `data` | **Built** |
-| 2 | Funding and volume anomalies | `anomaly` | Next |
-| 3 | News and sentiment | `news` | |
+| 2 | Funding and volume anomalies | `anomaly` | **Built** |
+| 3 | News and sentiment | `news` | Next |
 | 4 | Strategy generation | `strategy` | |
 | 5 | Backtesting and transaction costs | `backtest`, `costs` | |
 | 6 | Independent validation | `validation` | |
@@ -120,6 +120,31 @@ Known gaps and limits:
   all 532 options matched NSE's file, and volume agreed exactly on all 451 that traded.
 - Upstox still returns quotes after the close. Those snapshots have
   `market_open = false` and must never be used as fills.
+
+## Component 2: anomalies
+
+Nine daily measures (`anomaly/features.py`) cover the futures premium and roll, volume,
+open interest, FII positioning, VIX and BTC funding. Each is scored against the median of
+the previous 60 days; 3.5 or more robust deviations is flagged.
+
+- A day is never part of the history that judges it.
+- Volume on expiry days is compared only with other expiry days, because option volume
+  is 2 to 6 times higher then.
+- The premium uses the first future with at least 8 days left. Closer to expiry it ranges
+  from -32% to +55% a year, which is mostly noise.
+- Sessions of an hour or two (Diwali, disaster-recovery drills) are left out of volume.
+
+**Holdout.** Outcomes from 1 Jan 2025 on are not studied until component 6. Using them
+earlier would leave nothing unseen to test strategies on.
+
+**First finding (2019 to 2024).** Of 16 tests, one passed after adjusting for multiple
+tests: a low futures premium was followed by larger moves. 9 of its 21 events were in the
+2020 crash and it is not significant without them, so no measure is treated as a
+predictor. They describe conditions; they are not signals.
+
+**BTC funding is not loaded yet.** Binance refuses requests from the cloud server's
+location. The code is tested only against simulated replies. `ingest` tries it on each run
+and continues without it.
 
 ## Design decisions
 

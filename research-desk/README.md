@@ -35,6 +35,30 @@ Run `ingest` daily after 21:00 IST for the option files; the index file for a da
 accepted from midnight. Re-running only fetches what is missing, plus the last 5 days
 to catch corrections. `audit` exits with an error while known gaps remain.
 
+## Anomalies
+
+```bash
+.venv/bin/python -m niftydesk anomalies                    # latest day
+.venv/bin/python -m niftydesk anomalies --day 2020-03-12   # any past day
+.venv/bin/python -m niftydesk study                        # do they predict anything?
+```
+
+## Collect live option quotes on Windows
+
+1. Install [Python](https://www.python.org/downloads/) 3.11 or newer.
+2. Download this repository (Code > Download ZIP) and extract it, for example to
+   `C:\niftydesk`.
+3. Open PowerShell in the `research-desk` folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\setup.ps1
+```
+
+It installs the desk, opens Notepad for your Upstox **Analytics Token**, and schedules
+quote collection (weekdays 09:10) and the daily download (21:15). Logs are in
+`data\logs`. On Windows, use `.venv\Scripts\python` instead of `.venv/bin/python` in
+the commands above. To stop, delete the two "NiftyDesk" tasks in Task Scheduler.
+
 `doctor` prints the exact URLs it used. Open them in a browser and compare the
 NIFTY close yourself.
 

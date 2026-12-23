@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from .anomaly.crypto_context import update_funding
 from .anomaly.detect import detect, save_scores
 from .anomaly.features import FEATURES
-from .anomaly.study import Q_LIMIT, run_study
+from .anomaly.study import Q_LIMIT, passes, run_study
 from .core.clock import HOLDOUT_START, IST, available_at
 from .core.config import load_settings
 from .core.experiments import Ledger
@@ -104,12 +104,23 @@ def doctor() -> int:
     return int(failures > 0)
 
 
+def crypto_line(store: Store) -> str:
+    """Update BTC funding if possible. It is optional, so failure is only reported."""
+    try:
+        return f"BTC funding: {update_funding(store, ReadOnlyHttp())} new settlements"
+    except ImportError:
+        return "BTC funding: skipped, ccxt is not installed"
+    except OSError as e:  # includes network failures and location restrictions
+        return f"BTC funding: skipped, {str(e)[:160]}"
+
+
 def run_ingest(args) -> int:
     settings = load_settings()
     end = args.to or datetime.now(IST).date()
     with Store(settings.db_path, settings.raw_dir) as store:
         totals = ingest(store, ReadOnlyHttp(), args.start, end)
-    print("Done:", dict(totals) or "nothing new")
+        print("Done:", dict(totals) or "nothing new")
+        print(crypto_line(store))
     return int(totals["error"] > 0)
 
 
@@ -218,7 +229,7 @@ def run_crypto(args) -> int:
     settings = load_settings()
     with Store(settings.db_path, settings.raw_dir) as store:
         create_tables(store)
-        print(f"{update_funding(store, ReadOnlyHttp())} new BTC funding settlements")
+        print(crypto_line(store))
     return 0
 
 
@@ -231,7 +242,8 @@ def run_study_command(args) -> int:
     print(f"Next session after a flag, using data before {HOLDOUT_START} only\n")
     print(results.to_string(index=False, float_format="%.3f", na_rep="-"))
     found = int((results["q"] <= Q_LIMIT).sum())
-    print(f"\n{found} of {results['p'].notna().sum()} tests pass q <= {Q_LIMIT}")
+    print(f"\n{found} of {results['p'].notna().sum()} tests pass q <= {Q_LIMIT}; "
+          f"{int(passes(results).sum())} of them hold without the 2020 crash")
     print(f"Recorded as experiment {experiment} (run {trials} of this study)")
     return 0
 

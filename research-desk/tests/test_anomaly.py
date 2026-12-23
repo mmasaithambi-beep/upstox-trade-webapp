@@ -10,7 +10,9 @@ import pytest
 from niftydesk.anomaly import detect as det
 from niftydesk.anomaly.crypto_context import exchange, update_funding
 from niftydesk.anomaly.features import daily_features
-from niftydesk.anomaly.study import adjust, event_study, outcomes, run_study, shift_test
+from niftydesk.anomaly.study import (
+    adjust, event_study, outcomes, passes, run_study, shift_test,
+)
 from niftydesk.core.clock import HOLDOUT_START, IST, available_at
 from niftydesk.core.http import EgressBlocked, Fetched
 from niftydesk.data.ingest import append
@@ -165,6 +167,26 @@ def test_scores_published_after_the_next_open_are_not_used():
     usable = event_study(scores, after).days.iloc[0]
     scores["available_at"] += pd.Timedelta(days=5)
     assert usable > 70 and event_study(scores, after).days.iloc[0] == 0
+
+
+def test_an_effect_that_exists_only_in_the_crash_does_not_pass():
+    rng = np.random.default_rng(4)
+    days = pd.bdate_range("2019-06-03", periods=600)
+    crash = (days >= "2020-02-15") & (days <= "2020-06-30")
+    flags = rng.random(600) < np.where(crash, 0.2, 0.05)
+    known = (days + pd.Timedelta(hours=21)).tz_localize(IST)
+    scores = pd.DataFrame({"trade_date": days, "feature": "x", "score": np.where(flags, 9.0, 0.0),
+                           "available_at": known})
+
+    def result(effect):
+        moves = pd.DataFrame({"next_day": days + pd.Timedelta(days=1), "size": rng.random(600),
+                              "direction": rng.normal(size=600) + effect * flags}, index=days)
+        out = event_study(scores, moves)
+        row = out[(out.side == "high") & (out.outcome == "direction")]
+        return row["q"].item() <= 0.1, bool(passes(row).item())
+
+    assert result(5.0 * crash) == (True, False)
+    assert result(5.0) == (True, True)
 
 
 def test_study_stops_at_the_holdout_and_is_recorded(market, tmp_path):
