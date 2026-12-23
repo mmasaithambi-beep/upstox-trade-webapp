@@ -154,5 +154,23 @@ The unseen result depends on the rebalance day: 3.5% to 16.5% a year for 10 shar
 ordinary 20% crashes treated as 4:5 bonuses; fixing it moved the unseen total from 20.2% to 20.0% and did not change the
 chosen rule. Dividends, demerger value, income tax and lower-circuit lockups are not modelled.
 
+## Small losses, large wins (`tools/swing.py`)
+
+Goal tested: about half the trades win, wins at least 1.5 times losses, 30-50% a year. Individual shares, buy at the next
+open, stop-loss, 1% of the account at risk per trade, no borrowing. 16 combinations of signal and exit, chosen on data to 2024:
+the 20 strongest shares (as above) over their 200-day average, stop trailing 5 average daily ranges below the highest close.
+
+| | 2011-2024 | 2025 to 22 Dec 2026 |
+|---|---|---|
+| Winning trades | 44% | 32% |
+| Average win / average loss | 2.5 | 1.6 |
+| Per year after costs, 1% risk | 14.1%, drawdown 27% | 6.9%, drawdown 17% |
+| Per year after costs, 2% risk | 17.5%, drawdown 50% | 8.6%, drawdown 30% |
+| Same exit, shares picked at random | 7.9% | |
+
+It made 30% or more in 4 of 14 years and lost money in 4. A fixed 1.5R target won 44-45% of trades but earned -3.6% to 3.1% a
+year. These shares' 2025-26 returns had already been seen in the monthly test above, so that period is not fully unseen. The
+2025-26 trade statistics count closed trades only; the yearly return includes positions still open.
+
 `paper_data/` holds `account.json` (balance and trades), `journal.jsonl` (every entry, exit and filtered signal),
 `state.json` (dashboard) and `reports/`. Delete the folder to reset the account.

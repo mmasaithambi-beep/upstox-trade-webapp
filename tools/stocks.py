@@ -30,11 +30,11 @@ def read(p):
     r = {}
     for x in csv.reader(gzip.open(p, "rt")):
         try:
-            c, o, t = float(x[5]), float(x[2]), float(x[7])
+            c, o, t, hi, lo = float(x[5]), float(x[2]), float(x[7]), float(x[3]), float(x[4])
         except ValueError:
             continue
         if c > 0 and o > 0:
-            r[x[0]] = (x[1], o, c, t)
+            r[x[0]] = (x[1], o, c, t, hi, lo)
     return os.path.basename(p)[:10], r
 
 
@@ -47,7 +47,7 @@ def load():
     alias, names, S = {}, {}, defaultdict(dict)                      # ISIN joins a share across symbol changes
     adj, last, funds, G["adj"] = 0, {}, set(), {}
     for i, (d, r) in enumerate(raw):
-        for sym, (isin, o, c, t) in r.items():
+        for sym, (isin, o, c, t, hi, lo) in r.items():
             k = (alias.get(isin) if isin else None) or names.get(sym)
             if k is None or (k != sym and i in S[k]):
                 k = sym
@@ -72,6 +72,8 @@ def load():
                 f *= h[j][2]
             h[i] = (c, t, f)
             last[k] = i
+            if "ohlc" in G:                               # full bars, for tools/swing.py
+                G["ohlc"][k, i] = (o / f, hi / f, lo / f, c / f, t)
     # adjusted price = raw / cumulative factor
     A = {k: {i: (c / f, t) for i, (c, t, f) in h.items()} for k, h in S.items() if k not in funds}
     print("days", days[0], "to", days[-1], " shares ever listed", len(A), " split/bonus adjustments", adj)
