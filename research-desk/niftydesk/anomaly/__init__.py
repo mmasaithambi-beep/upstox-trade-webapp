@@ -1,1 +1,1 @@
-"""Component 2: unusual funding, volume and positioning."""
+"""Component 2: unusual futures premium, volume and positioning."""

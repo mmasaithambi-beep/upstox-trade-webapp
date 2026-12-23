@@ -35,7 +35,7 @@ from . import detect as detector
 MIN_EVENTS = 15
 Q_LIMIT = 0.10
 CRASH = ("2020-02-15", "2020-06-30")
-PIT_SOURCES = ("fo_daily", "index_daily", "participant_oi", "crypto_funding")
+PIT_SOURCES = ("fo_daily", "index_daily", "participant_oi")
 
 
 def outcomes(index: pd.DataFrame) -> pd.DataFrame:

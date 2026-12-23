@@ -10,9 +10,7 @@ if (-not (Test-Path $python)) { throw "Run windows\setup.ps1 first" }
 if (-not (Select-String -Path ".env" -Pattern "^TELEGRAM_BOT_TOKEN=" -Quiet)) {
     Add-Content ".env" "`r`nTELEGRAM_BOT_TOKEN="
 }
-if (-not (Select-String -Path ".env" -Pattern "^TELEGRAM_BOT_TOKEN=\S+" -Quiet)) {
-    Write-Host "Paste the bot key after TELEGRAM_BOT_TOKEN= in the window that opens, save, and close it."
-    Start-Process notepad.exe -ArgumentList "`"$desk\.env`"" -Wait
-}
+Write-Host "In the window that opens, put the bot key right after TELEGRAM_BOT_TOKEN= (replace any old key), save, and close it."
+Start-Process notepad.exe -ArgumentList "`"$desk\.env`"" -Wait
 & $python -m niftydesk telegram --setup
 if ($LASTEXITCODE -ne 0) { Write-Host "Not connected yet. Fix the problem above and run this again." }

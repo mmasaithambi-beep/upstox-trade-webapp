@@ -3,9 +3,9 @@
 ## Data flow
 
 ```
- NSE archive   Upstox (read-only)   Google News   CCXT (crypto context)
-      └───────────────┴──────┬───────────┴──────────────┘
-                 core/http: GET-only allowlist*
+ NSE archive   Upstox (read-only)   Google News
+      └───────────────┴──────┬───────────┘
+                 core/http: GET-only allowlist
                              │
               raw files, kept byte-for-byte + sha256
                              │
@@ -26,16 +26,13 @@
                              daily report ──► Telegram
 ```
 
-\* CCXT builds its request, but its network call is replaced with ours, so it obeys the
-same allowlist. It has no API key and can reach only Binance's public funding history.
-
 ## Components
 
 | # | Component | Package | Status |
 |---|---|---|---|
 | 0 | Architecture, safety, storage, experiment ledger | `core` | **Built** |
 | 1 | Historical and real-time data | `data` | **Built** |
-| 2 | Funding and volume anomalies | `anomaly` | **Built** |
+| 2 | Premium and volume anomalies | `anomaly` | **Built** |
 | 3 | News and sentiment | `news` | **Built** |
 | 4 | Strategy generation | `strategy` | **Built** |
 | 5 | Backtesting and transaction costs | `backtest`, `costs` | **Built** |
@@ -123,8 +120,8 @@ Known gaps and limits:
 
 ## Component 2: anomalies
 
-Nine daily measures (`anomaly/features.py`) cover the futures premium and roll, volume,
-open interest, FII positioning, VIX and BTC funding. Each is scored against the median of
+Eight daily measures (`anomaly/features.py`) cover the futures premium and roll, volume,
+open interest, FII positioning and VIX. Each is scored against the median of
 the previous 60 days; 3.5 or more robust deviations is flagged.
 
 - A day is never part of the history that judges it.
@@ -141,10 +138,6 @@ earlier would leave nothing unseen to test strategies on.
 tests: a low futures premium was followed by larger moves. 9 of its 21 events were in the
 2020 crash and it is not significant without them, so no measure is treated as a
 predictor. They describe conditions; they are not signals.
-
-**BTC funding is not loaded yet.** Binance refuses requests from the cloud server's
-location. The code is tested only against simulated replies. `ingest` tries it on each run
-and continues without it.
 
 ## Component 3: news
 
@@ -367,13 +360,11 @@ hours before the report, and only hours when the computer was on.
 
 ## Design decisions
 
+**NIFTY only.** No crypto data is collected or used, at the owner's request.
+
 **"Funding" for NIFTY.** NIFTY futures expire, so they have no funding rate. The
 equivalent is the annualised futures premium over spot, with roll and open-interest
 changes. Component 2 will use that as the main signal.
-
-**CCXT.** CCXT 4.5.98 supports crypto exchanges only, not NSE or Upstox. It will
-supply crypto funding rates as an optional global risk-appetite input. It must show
-value in validation before any strategy may depend on it.
 
 **Daily data first.** Free historical data for expired options is end-of-day. The
 backtester will decide after publication and fill no earlier than the next session.

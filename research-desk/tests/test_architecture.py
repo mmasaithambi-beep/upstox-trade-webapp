@@ -14,10 +14,9 @@ FILES = sorted(PKG.rglob("*.py"))
 # Only these files may use these modules.
 RESTRICTED = {
     "requests": {"core/http.py"}, "subprocess": {"core/experiments.py"},
-    "ccxt": {"anomaly/crypto_context.py"},
     **{m: set() for m in (
         "urllib3", "urllib.request", "http.client", "httpx", "aiohttp", "socket", "websocket",
-        "websockets", "upstox_client", "importlib",
+        "websockets", "upstox_client", "ccxt", "importlib",
     )},
 }
 ORDER_CALLS = {

@@ -8,13 +8,12 @@ import pandas as pd
 import pytest
 
 from niftydesk.anomaly import detect as det
-from niftydesk.anomaly.crypto_context import exchange, update_funding
 from niftydesk.anomaly.features import daily_features
 from niftydesk.anomaly.study import (
     adjust, event_study, outcomes, passes, run_study, shift_test,
 )
 from niftydesk.core.clock import HOLDOUT_START, IST, available_at
-from niftydesk.core.http import EgressBlocked, Fetched
+from niftydesk.core.http import Fetched
 from niftydesk.data.ingest import append
 from niftydesk.data.schema import create_tables
 
@@ -198,41 +197,3 @@ def test_study_stops_at_the_holdout_and_is_recorded(market, tmp_path):
     events = store.con.execute("SELECT event, payload FROM experiment_events ORDER BY seq").fetchall()
     assert [e for e, _ in events] == ["STARTED", "FINISHED"]
     assert json.loads(events[0][1])["params"]["data_before"] == "2025-01-01"
-
-
-# --- crypto context ----------------------------------------------------------
-
-class FakeBinance:
-    def __init__(self, rows, status=200):
-        self.rows, self.status, self.urls = rows, status, []
-
-    def get(self, url):
-        self.urls.append(url)
-        rows, self.rows = self.rows[:1000], self.rows[1000:]
-        return Fetched(url, self.status, json.dumps(rows).encode(), datetime.now(IST), None)
-
-
-def test_funding_history_is_paged_and_dated(store):
-    pytest.importorskip("ccxt")
-    create_tables(store)
-    start = 1_577_836_800_000  # 1 Jan 2020 00:00 UTC
-    rows = [{"symbol": "BTCUSDT", "fundingTime": start + i * 28_800_000, "fundingRate": "0.0001"}
-            for i in range(1500)]
-    http = FakeBinance(rows)
-    assert update_funding(store, http) == 1500 and len(http.urls) == 2
-    first = store.con.execute("SELECT min(funding_time), min(available_at) FROM crypto_funding").fetchone()
-    assert first[1] - first[0] == timedelta(minutes=1)
-
-
-def test_ccxt_cannot_write_or_reach_an_account():
-    pytest.importorskip("ccxt")
-    from niftydesk.core.http import ReadOnlyHttp
-
-    client = exchange(ReadOnlyHttp())
-    assert not client.apiKey and not client.secret
-    with pytest.raises(EgressBlocked):
-        client.fetch("https://fapi.binance.com/fapi/v1/order", "POST")
-    with pytest.raises(EgressBlocked):
-        client.fetch("https://fapi.binance.com/fapi/v2/balance")
-    with pytest.raises(ConnectionError, match="451"):
-        exchange(FakeBinance([], status=451)).fetch("https://fapi.binance.com/fapi/v1/fundingRate")

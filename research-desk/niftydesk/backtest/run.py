@@ -52,7 +52,7 @@ def summarise(trades: list[Trade]) -> dict:
 
 def backtest(store: Store, evidence_dir: Path) -> list[dict]:
     view = store.as_of(datetime.combine(HOLDOUT_START, time(), IST))
-    shas = {r[0] for table in ("fo_daily", "index_daily", "participant_oi", "crypto_funding")
+    shas = {r[0] for table in ("fo_daily", "index_daily", "participant_oi")
             for r in store.con.execute(
                 f"SELECT DISTINCT source_sha256 FROM {table} WHERE available_at <= ?",
                 [view.at]).fetchall()}

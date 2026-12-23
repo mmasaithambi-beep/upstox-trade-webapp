@@ -14,7 +14,6 @@ import zipfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from .anomaly.crypto_context import update_funding
 from .anomaly.detect import THRESHOLD, detect, save_scores
 from .anomaly.features import FEATURES
 from .anomaly.study import Q_LIMIT, passes, run_study
@@ -125,16 +124,6 @@ def doctor() -> int:
     return int(failures > 0)
 
 
-def crypto_line(store: Store) -> str:
-    """Update BTC funding if possible. It is optional, so failure is only reported."""
-    try:
-        return f"BTC funding: {update_funding(store, ReadOnlyHttp())} new settlements"
-    except ImportError:
-        return "BTC funding: skipped, ccxt is not installed"
-    except OSError as e:  # includes network failures and location restrictions
-        return f"BTC funding: skipped, {str(e)[:160]}"
-
-
 def notify(store: Store, settings: Settings, daily: str | None = None) -> list[str]:
     """Send what is due, if Telegram is set up. `daily` adds the day's check: "" if all went
     well, else what failed. Never raises, because a message must not stop the desk's work."""
@@ -165,7 +154,6 @@ def run_ingest(args) -> int:
         try:
             totals = ingest(store, ReadOnlyHttp(), args.start, end)
             print("Done:", dict(totals) or "nothing new")
-            print(crypto_line(store))
             failure = f"{totals['error']} NSE files could not be downloaded" if totals["error"] else ""
         finally:
             # The scheduled evening run reports the day; earlier runs by hand do not.
@@ -636,14 +624,6 @@ def run_ideas(args) -> int:
     return 0
 
 
-def run_crypto(args) -> int:
-    settings = load_settings()
-    with Store(settings.db_path, settings.raw_dir) as store:
-        create_tables(store)
-        print(crypto_line(store))
-    return 0
-
-
 def run_study_command(args) -> int:
     settings = load_settings()
     with Store(settings.db_path, settings.raw_dir) as store:
@@ -722,8 +702,6 @@ def main() -> int:
     p = commands.add_parser("trades", help="every trade in a strategy's latest backtest")
     p.add_argument("strategy")
     p.set_defaults(run=run_trades)
-    p = commands.add_parser("crypto", help="update BTC funding history (needs ccxt)")
-    p.set_defaults(run=run_crypto)
     p = commands.add_parser("anomalies", help="score the latest day, or --day")
     p.add_argument("--day", type=date.fromisoformat)
     p.set_defaults(run=run_anomalies)

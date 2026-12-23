@@ -16,12 +16,14 @@ if ((Get-TimeZone).Id -ne "India Standard Time") {
     Write-Warning "This computer is not on India time. Change the start times in Task Scheduler."
 }
 
+Remove-Item "niftydesk\anomaly\crypto_context.py" -ErrorAction SilentlyContinue  # no longer used
+
 $python = Join-Path $desk ".venv\Scripts\python.exe"
 if (-not (Test-Path $python)) {
     py -3 -m venv .venv
     if ($LASTEXITCODE -ne 0) { throw "Python 3.11 or newer is needed: https://www.python.org/downloads/" }
 }
-& $python -m pip install --quiet -e ".[crypto]"
+& $python -m pip install --quiet -e "."
 if ($LASTEXITCODE -ne 0) { throw "Installing the Python packages failed" }
 
 if (-not (Test-Path ".env")) { Copy-Item ".env.example" ".env" }

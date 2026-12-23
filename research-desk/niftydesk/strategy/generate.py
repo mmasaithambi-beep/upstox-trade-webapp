@@ -122,7 +122,7 @@ def generate(store: Store, evidence_dir: Path, count: int = 45, seed: int = 1) -
         strategy_id VARCHAR PRIMARY KEY, idea VARCHAR, reason VARCHAR, spec VARCHAR,
         usable BOOLEAN, screening VARCHAR, experiment_id VARCHAR, created_at TIMESTAMPTZ)""")
     view = store.as_of(datetime.combine(HOLDOUT_START, time(), IST))
-    shas = {r[0] for table in ("fo_daily", "index_daily", "participant_oi", "crypto_funding")
+    shas = {r[0] for table in ("fo_daily", "index_daily", "participant_oi")
             for r in store.con.execute(
                 f"SELECT DISTINCT source_sha256 FROM {table} WHERE available_at <= ?",
                 [view.at]).fetchall()}

@@ -31,10 +31,6 @@ TABLES: dict[str, tuple[str, list[str]]] = {
     "news_items": ("""
         item_id VARCHAR, title VARCHAR, source VARCHAR, stated_time TIMESTAMPTZ""",
         ["item_id"]),
-    # Crypto perpetual funding: a global risk-appetite input, not NIFTY data.
-    "crypto_funding": ("""
-        symbol VARCHAR, funding_time TIMESTAMPTZ, rate DOUBLE""",
-        ["symbol", "funding_time"]),
     "index_bars": ("""
         name VARCHAR, bar_start TIMESTAMPTZ, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE""",
         ["name", "bar_start"]),
