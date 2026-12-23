@@ -1,6 +1,6 @@
 # This repository is PUBLIC. Data, databases and secrets never leave the machine.
 .venv/
-data/
+/data/
 .env
 *.duckdb*
 __pycache__/
