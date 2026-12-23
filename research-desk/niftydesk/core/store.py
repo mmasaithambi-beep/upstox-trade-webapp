@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import duckdb
@@ -40,19 +40,32 @@ class AsOfView:
         self._store = store
         self.at = require_aware(at)
 
-    def read(self, table: str) -> pd.DataFrame:
-        """Rows available by `at`; where a row was revised, the latest known version."""
+    def read(self, table: str, since: date | None = None, **equals) -> pd.DataFrame:
+        """Rows available by `at`; where a row was revised, the latest known version.
+
+        `since` limits trade_date. `equals` filters on key columns only: filtering on
+        a value could hide a correction and bring back the row it replaced.
+        """
         row = self._store.con.execute(
             "SELECT keys FROM pit_tables WHERE name = ?", [table]
         ).fetchone()
         if row is None:
             raise KeyError(f"{table!r} is not a registered point-in-time table")
+        if not equals.keys() <= set(row[0]) or (since and "trade_date" not in row[0]):
+            raise ValueError(f"can only filter {table} on its keys: {row[0]}")
+        where, values = ["available_at <= ?"], [self.at]
+        if since:
+            where.append("trade_date >= ?")
+            values.append(since)
+        for column, value in equals.items():
+            where.append(f"{_ident(column)} = ?")
+            values.append(value)
         keys = ", ".join(_ident(k) for k in row[0])
         return self._store.con.execute(
-            f"""SELECT * FROM {_ident(table)} WHERE available_at <= ?
+            f"""SELECT * FROM {_ident(table)} WHERE {" AND ".join(where)}
                 QUALIFY row_number() OVER (PARTITION BY {keys} ORDER BY available_at DESC) = 1
                 ORDER BY {keys}""",
-            [self.at],
+            values,
         ).df()
 
 

@@ -1,4 +1,4 @@
-"""Command line entry point: python -m niftydesk doctor"""
+"""Command line entry point: python -m niftydesk <command>"""
 
 from __future__ import annotations
 
@@ -7,13 +7,17 @@ import csv
 import io
 import json
 import zipfile
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from .core.clock import IST, available_at
 from .core.config import load_settings
 from .core.experiments import Ledger
 from .core.http import EgressBlocked, ReadOnlyHttp, check_url
 from .core.store import Store
+from .data.audit import audit, summary
+from .data.ingest import ingest
+from .data.live import snapshot
+from .data.schema import create_tables
 
 NSE = "https://nsearchives.nseindia.com/content"
 FORBIDDEN = (
@@ -95,8 +99,57 @@ def doctor() -> int:
     return int(failures > 0)
 
 
+def run_ingest(args) -> int:
+    settings = load_settings()
+    end = args.to or datetime.now(IST).date()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        totals = ingest(store, ReadOnlyHttp(), args.start, end)
+    print("Done:", dict(totals) or "nothing new")
+    return int(totals["error"] > 0)
+
+
+def run_audit(args) -> int:
+    settings = load_settings()
+    failures = 0
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        table = summary(store)
+        if table.empty:
+            print("No history stored yet. Run: python -m niftydesk ingest")
+            return 1
+        print(table.to_string(index=False), "\n")
+        for check in audit(store):
+            failures += len(check.problems) > 0
+            print(f"[{'PASS' if check.problems.empty else 'LOOK'}] {check.name}: {check.question}")
+            if not check.problems.empty:
+                print(f"{len(check.problems)} rows:")
+                print(check.problems.head(args.rows).to_string(index=False), "\n")
+    return int(failures > 0)
+
+
+def run_live(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        print("\n".join(snapshot(store, ReadOnlyHttp(settings.upstox_analytics_token))))
+    return 0
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="niftydesk", description=__doc__)
-    parser.add_argument("command", choices=["doctor"])
-    parser.parse_args()
-    return doctor()
+    parser = argparse.ArgumentParser(prog="niftydesk")
+    commands = parser.add_subparsers(required=True)
+
+    p = commands.add_parser("doctor", help="check safety, data access and records")
+    p.set_defaults(run=lambda args: doctor())
+    p = commands.add_parser("ingest", help="download daily history (safe to re-run)")
+    p.add_argument("--start", type=date.fromisoformat, default=date(2019, 1, 1))
+    p.add_argument("--to", type=date.fromisoformat)
+    p.set_defaults(run=run_ingest)
+    p = commands.add_parser("audit", help="check the stored history")
+    p.add_argument("--rows", type=int, default=10, help="problem rows to show per check")
+    p.set_defaults(run=run_audit)
+    p = commands.add_parser("live", help="store a snapshot of current prices")
+    p.set_defaults(run=run_live)
+
+    args = parser.parse_args()
+    return args.run(args)
