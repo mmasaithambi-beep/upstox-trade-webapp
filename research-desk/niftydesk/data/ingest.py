@@ -16,6 +16,7 @@ from ..core.http import Fetched, ReadOnlyHttp
 from ..core.store import Store
 from .parsers import BadFile, parse_fo_bhavcopy, parse_index_close, parse_participant_oi
 from .schema import create_tables
+from .sessions import exchange_calendar
 
 NSE = "https://nsearchives.nseindia.com/content"
 UPSTOX_NIFTY_DAILY = "https://api.upstox.com/v2/historical-candle/NSE_INDEX%7CNifty%2050/day"
@@ -52,7 +53,11 @@ def append(store: Store, table: str, df: pd.DataFrame, known: datetime, sha: str
 
 
 def update_calendar(store: Store, http: ReadOnlyHttp, start: date, end: date) -> list[date]:
-    """Trading days, from Upstox's NIFTY candles (independent of the NSE files)."""
+    """Trading days, from Upstox's NIFTY candles (independent of the NSE files).
+
+    A day's candle can be missing until after midnight, long after NSE's files are out, so
+    the last week also comes from the exchange calendar.
+    """
     for year in range(start.year, end.year + 1):
         lo, hi = max(start, date(year, 1, 1)), min(end, date(year, 12, 31))
         f = http.get(f"{UPSTOX_NIFTY_DAILY}/{hi}/{lo}")
@@ -60,6 +65,13 @@ def update_calendar(store: Store, http: ReadOnlyHttp, start: date, end: date) ->
         rows = [(c[0][:10], c[4]) for c in json.loads(f.content)["data"]["candles"]]
         if rows:
             store.con.executemany("INSERT OR REPLACE INTO trading_days VALUES (?, ?)", rows)
+    session, now = exchange_calendar(http), datetime.now(IST)
+    week = [end - timedelta(days=n) for n in range(7)]
+    for day in week:
+        if day >= start and available_at("fo_bhavcopy", day) <= now and session(day):
+            store.con.execute("INSERT INTO trading_days VALUES (?, NULL) ON CONFLICT DO NOTHING", [day])
+    # Still no candle a week later: the exchange did not trade after all.
+    store.con.execute("DELETE FROM trading_days WHERE nifty_close IS NULL AND day < ?", [week[-1]])
     return [r[0] for r in store.con.execute(
         "SELECT day FROM trading_days WHERE day BETWEEN ? AND ? ORDER BY day", [start, end]
     ).fetchall()]

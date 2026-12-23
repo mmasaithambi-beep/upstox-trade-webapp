@@ -43,7 +43,7 @@ same allowlist. It has no API key and can reach only Binance's public funding hi
 | 7 | Portfolio risk | `risk` | **Built** |
 | 8 | Paper trading | `paper` | **Built** |
 | 9 | Telegram | `notify` | **Built** |
-| 10 | Daily report | `report` | Next |
+| 10 | Daily report | `report` | **Built** |
 
 ## How each requirement is enforced
 
@@ -343,6 +343,27 @@ one check every evening after the 21:15 download. It imports only `core`.
 Known limits: not yet tested against Telegram itself, only a stand-in, because the build machine
 cannot reach it. A crash between sending and saving can repeat a message. Bot chats are not
 end-to-end encrypted.
+
+## Component 10: daily report
+
+`report` reads what the other components stored and writes one web page per session to
+`data/reports/`. It imports only `core`, decides nothing and computes no trading result.
+
+- **When.** The scheduled collector first downloads recent NSE files, then writes the report
+  on the last session, sends its three-line version to Telegram, and starts collecting.
+- **Why the morning.** NSE's index file appears at about 23:20, after the evening download, and
+  paper trading needs the previous session's. Upstox's daily candle can also be missing until
+  after midnight, so the days to download now come from the exchange calendar too. Before both
+  fixes paper trading would have skipped every day for missing files.
+- **Order.** Problems come first: missing files or quotes, no paper decision, stopped trading,
+  a damaged record.
+- **Bid-ask gaps.** The page sets the real half gap beside what the backtest assumes.
+- **Safe to open.** One file that loads nothing from the internet; headlines are escaped.
+
+Known limits: Friday's report comes on Monday. If the computer is off in the morning, there is
+no report until the collector or `report` runs. A report written later for an old day uses
+today's paper account, limits and verdicts, and corrected NSE figures. Headlines cover the 24
+hours before the report, and only hours when the computer was on.
 
 ## Design decisions
 

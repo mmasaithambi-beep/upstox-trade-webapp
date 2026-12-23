@@ -9,11 +9,13 @@ import json
 import secrets
 import sys
 import time
+import webbrowser
 import zipfile
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from .anomaly.crypto_context import update_funding
-from .anomaly.detect import detect, save_scores
+from .anomaly.detect import THRESHOLD, detect, save_scores
 from .anomaly.features import FEATURES
 from .anomaly.study import Q_LIMIT, passes, run_study
 from .core.clock import HOLDOUT_START, IST, OPEN, available_at
@@ -21,12 +23,13 @@ from .core.config import Settings, load_settings, save_to_env_file
 from .core.experiments import Ledger
 from .core.http import EgressBlocked, ReadOnlyHttp, TelegramSender, check_url
 from .core.store import Store
-from .costs.slippage import fill_price
+from .costs.slippage import MIN_POINTS, SHARE, fill_price
 from .data.audit import audit, summary
 from .data.collector import collect
 from .data.ingest import ingest, rebuild
-from .data.live import exchange_calendar, snapshot
+from .data.live import snapshot
 from .data.schema import create_tables
+from .data.sessions import exchange_calendar
 from .news.collect import update_news
 from .news.summary import news_tone, scored_headlines
 from .backtest.drill import drill
@@ -34,6 +37,8 @@ from .backtest.run import MIN_TRADES, backtest, last_trades, replay_holdout
 from .notify.messages import daily_message
 from .notify.outbox import add, collect_events, deliver
 from .paper.desk import PaperDesk
+from .report.facts import gather, newest_day, short_text
+from .report.page import render
 from .risk.desk import RiskDesk
 from .strategy.build import Proposal, propose
 from .strategy.generate import generate, stored
@@ -291,10 +296,82 @@ def run_live(args) -> int:
     return 0
 
 
+def write_report(store: Store, settings: Settings, calendar, day: date | None = None
+                 ) -> tuple[Path, dict] | None:
+    """Save the report for `day`, by default the newest complete session."""
+    newest = newest_day(store)
+    day = day or newest
+    if day is None or not store.con.execute(
+            "SELECT count(*) FROM index_daily WHERE trade_date = ?", [day]).fetchone()[0]:
+        return None
+    now = datetime.now(IST)
+    at = now if day == newest else min(now, datetime.combine(day + timedelta(days=1), OPEN, IST))
+    save_scores(store, detect(store.as_of(now)))
+    view, since = store.as_of(at), at - timedelta(hours=24)
+    news = scored_headlines(view, since)
+    drivers = news[(news["kind"] == "driver") & (news["tone"] != 0)].iloc[::-1].head(12)
+    try:
+        expected = next(d for n in range(1, 15) if calendar(d := now.date() - timedelta(days=n)))
+    except Exception:
+        expected = None
+    facts = gather(store, day, now, min(expected, day) if expected and day != newest else expected,
+                   news_tone(view, since), drivers[["title", "tone"]].to_dict("records"), FEATURES,
+                   (MIN_POINTS, SHARE))
+    folder = settings.data_dir / "reports"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{day}.html"
+    path.write_text(render(facts, THRESHOLD), encoding="utf-8")
+    return path, facts
+
+
+def morning(settings: Settings, calendar) -> None:
+    """Before the open: fetch what NSE published late, then report on the last session.
+
+    NSE's index file appears at about 23:20, after the evening download. Paper trading needs
+    it, so this must run before the day's collecting. Failures are shown, never raised.
+    """
+    try:
+        with Store(settings.db_path, settings.raw_dir) as store:
+            create_tables(store)
+            # Only recent days, so a long backlog cannot hold up the live quotes.
+            today = datetime.now(IST).date()
+            print("Morning download:", dict(ingest(store, ReadOnlyHttp(), today - timedelta(days=10),
+                                                   today)) or "nothing new")
+    except Exception as e:
+        print(f"Morning download failed: {type(e).__name__}: {e}")
+    try:
+        with Store(settings.db_path, settings.raw_dir) as store:
+            create_tables(store)
+            if done := write_report(store, settings, calendar):
+                path, facts = done
+                print(f"Report: {path}")
+                if settings.telegram_bot_token and settings.telegram_chat_id:
+                    add(store, datetime.now(IST), f"report:{facts['day']}", short_text(facts))
+                print("\n".join(notify(store, settings)))
+    except Exception as e:
+        print(f"Report failed: {type(e).__name__}: {e}")
+
+
+def run_report(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        done = write_report(store, settings, exchange_calendar(ReadOnlyHttp()), args.day)
+    if not done:
+        print("No stored session for that day. Run `ingest` first.")
+        return 1
+    path, facts = done
+    print(short_text(facts), *(f"! {a}" for a in facts["attention"]), f"\nSaved: {path}", sep="\n")
+    if args.open:
+        webbrowser.open(path.resolve().as_uri())
+    return 0
+
+
 def run_collect(args) -> int:
     settings = load_settings()
     http = ReadOnlyHttp(settings.upstox_analytics_token)
     calendar = exchange_calendar(http)
+    morning(settings, calendar)
 
     def take() -> tuple[bool, list[str]]:
         # Opened per snapshot, so other commands can use the database in between.
@@ -621,6 +698,10 @@ def main() -> int:
     p.set_defaults(run=run_ideas)
     commands.add_parser("backtest", help="replay the usable strategies before 2025, with costs"
                         ).set_defaults(run=run_backtest)
+    p = commands.add_parser("report", help="write the report for the newest complete session")
+    p.add_argument("--day", type=date.fromisoformat)
+    p.add_argument("--open", action="store_true", help="show it in your web browser")
+    p.set_defaults(run=run_report)
     p = commands.add_parser("telegram", help="send a test message to your phone")
     p.add_argument("--setup", action="store_true", help="connect your chat first")
     p.set_defaults(run=run_telegram)

@@ -93,6 +93,15 @@ Runs by itself inside `collect`, once `generate` has been run. To see what it di
 
 It uses pretend money and live quotes. No order is ever sent.
 
+## Daily report
+
+Written each morning before the open, into `data/reports/`. By hand:
+
+```bash
+.venv/bin/python -m niftydesk report --open              # newest complete session
+.venv/bin/python -m niftydesk report --day 2026-12-22    # another session
+```
+
 ## Telegram
 
 Create a bot with @BotFather in Telegram, then on Windows run `windows\telegram.ps1`, or put the

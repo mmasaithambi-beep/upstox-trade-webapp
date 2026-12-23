@@ -10,8 +10,9 @@ from niftydesk.core.experiments import Ledger
 from niftydesk.core.http import Fetched
 from niftydesk.core.store import Store
 from niftydesk.costs.charges import expiry_charges, order_charges
-from niftydesk.data.live import Quote, exchange_calendar, latest_quotes
+from niftydesk.data.live import Quote, latest_quotes
 from niftydesk.data.schema import create_tables
+from niftydesk.data.sessions import exchange_calendar
 from niftydesk.paper.desk import PaperDesk
 from niftydesk.strategy.market import MarketState
 from niftydesk.strategy.spec import StrategySpec
