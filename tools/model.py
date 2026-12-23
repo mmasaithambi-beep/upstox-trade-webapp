@@ -1,7 +1,8 @@
 """Can price, volume, futures OI, option OI, Greeks and FII/DII positioning together predict the index?
 
   python3 tools/model.py HISTORY_CACHE FO_FOLDER            # research on data to 2024
-  python3 tools/model.py HISTORY_CACHE FO_FOLDER --holdout  # the chosen model, once, on 2025 onward
+  python3 tools/model.py HISTORY_CACHE FO_FOLDER --robust   # was the winner luck? start-day and best-of-many placebo
+  python3 tools/model.py HISTORY_CACHE FO_FOLDER "options+greeks+FII only" boost 10 --holdout  # chosen model, once, 2025 on
 
 Needs numpy and scikit-learn; FO_FOLDER comes from tools/fetch_fo.py. NIFTY and BANK NIFTY only: no SENSEX option history.
 Rules fixed before looking at any result:
@@ -16,8 +17,8 @@ from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from datetime import date
 import numpy as np
-HOLD = "--holdout" in sys.argv
-sys.argv = [a for a in sys.argv if a != "--holdout"]
+HOLD, ROBUST = "--holdout" in sys.argv, "--robust" in sys.argv
+sys.argv = [a for a in sys.argv if a not in ("--holdout", "--robust")]
 FO = sys.argv.pop(2)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import backtest as B
@@ -292,6 +293,29 @@ def _job(a):
         np.concatenate([pred[n] for n in SYM]), np.concatenate([fwd(data[1][n], h) for n in SYM]))
 
 
+def robust(data, cols):
+    """Two luck checks on the winner, 2016-2024 only."""
+    days, bars, X = data
+    years, best = range(2016, 2025), ("options+greeks+FII only", "boost", 10)
+    pred, go = walk(days, bars, X, cols(best[0]), best[1], best[2], years)
+    st = [d for d in days if d >= "2016"][:10]
+    v = [R.stats(*trade(days, bars, pred, go, 10, d, "2025")) for d in st]
+    print("winner started on each of 10 consecutive days: sharpe", " ".join(f"{x['sharpe']:.2f}" for x in v), f"mean {np.mean([x['sharpe'] for x in v]):.2f}")
+    for a in range(2016, 2025):
+        R.show(f"  {a}", R.stats(*trade(days, bars, pred, go, 10, str(a), str(a + 1))))
+    f10 = np.concatenate([fwd(bars[n], 10)[(np.array(days) >= "2016")] for n in SYM])
+    g = np.concatenate([go[n][(np.array(days) >= "2016")] for n in SYM])
+    z = np.isfinite(f10)
+    print(f"average next-10-day return: buy signal {f10[z & g].mean():.2%} ({(z & g).mean():.0%} of days), no signal {f10[z & ~g].mean():.2%}")
+    combos = [(s, k, h) for s in SETS if "option_oi" in SETS[s] for k in ("ridge", "forest", "boost") for h in (3, 5, 10)]
+    shifts = [int(x) for x in np.linspace(250, len(days) - 250, 16)]
+    jobs = [(data, cols(s), k, h, years, x, "2025") for x in shifts for s, k, h in combos]
+    with ProcessPoolExecutor(4) as ex:
+        sh = np.array([r[0]["sharpe"] for r in ex.map(_job, jobs)]).reshape(len(shifts), -1)
+    top = sh.max(axis=1)
+    print(f"best of {len(combos)} models on placebo data, {len(shifts)} runs: median {np.median(top):.2f}, range {top.min():.2f} to {top.max():.2f}: {np.round(np.sort(top), 2)}")
+
+
 def main():
     data = days, bars, X = build()
     allc = [c for g in GROUPS.values() for c in g]
@@ -300,6 +324,8 @@ def main():
     print("days", days[s0], "to", days[-1], " coverage:", {c: f"{np.isfinite(X['NIFTY 50'][c][s0:]).mean():.0%}" for c in ("pcr_oi", "iv", "gex", "fii_fut")})
     years = range(2016, 2025)
     cols = lambda s: [c for g in SETS[s] for c in GROUPS[g]]
+    if ROBUST:
+        return robust(data, cols)
     if not HOLD:
         print("\nSingle-signal rank correlation with the next 5 days' return (first half / second half; NIFTY+BANK NIFTY). |0.03| is about noise level")
         res = []
@@ -335,6 +361,14 @@ def main():
             for al in (1.0, 0.5):
                 eq, tr = trade(days, bars, pred, go, h, "2025", "2027", al)
                 R.show(f"{cfg[0]} {k} h={h}, {al:.0%} per trade", R.stats(eq, tr))
+            rng, r = np.random.default_rng(1), np.array([t["ret"] for t in tr])
+            bt = rng.choice(r, (5000, len(r))).mean(axis=1)
+            held = sum((date.fromisoformat(t["d1"]) - date.fromisoformat(t["d0"])).days for t in tr) / 720
+            z = np.array([d >= "2025" for d in days])
+            f, g = [np.concatenate([q[n][z] for n in SYM]) for q in ({n: fwd(bars[n], h) for n in SYM}, go)]
+            w = np.isfinite(f)
+            print(f"   average trade 95% interval {np.percentile(bt, 2.5):.2%} to {np.percentile(bt, 97.5):.2%}; invested about {held:.0%} of the time; "
+                  f"next-{h}-day return with buy signal {f[w & g].mean():.2%}, without {f[w & ~g].mean():.2%}")
             for y in ("2025", "2026"):
                 R.show(f"   {y} only, 100%", R.stats(*trade(days, bars, pred, go, h, y, str(int(y) + 1))))
         for n in SYM:

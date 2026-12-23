@@ -78,5 +78,23 @@ It failed the unseen test, though six trades are too few to be conclusive. The 1
 it would have triggered in 2006-2024 even at 21% per trade. 2025-2026 is now used up: judging further variants on it
 would be fitting to it, so new ideas need forward paper trading.
 
+## Model using option OI, Greeks, futures OI and FII positioning (candidate, not adopted)
+
+`tools/fetch_fo.py` downloads NSE end-of-day F&O data; `tools/model.py` compares 36 models on NIFTY and BANK NIFTY (no
+SENSEX option history). Each year 2016-2024 was predicted from earlier years only. The best model using option data
+(gradient boosting on option OI, Greeks and participant OI, 10-day hold) was then tested once on 2025-2026.
+After costs, 100% of the account per trade:
+
+| | 2016-2024 (used to choose) | 2025 to 22 Dec 2026 (unseen) |
+|---|---|---|
+| Chosen model: per year / max drawdown | +16.6% / 36.4% | +8.0% / 11.6% (total +16.3%, 29 trades) |
+| Same model, price data only | +3.9% / 27.2% | +1.9% / 20.2% |
+| NIFTY 50 buy and hold | +13.0% / 38.4% | +3.9% / 15.6% |
+| BANK NIFTY buy and hold | +13.1% / 47.9% | +11.3% / 18.3% |
+
+Reasons for caution: on 16 placebo datasets (features moved to unrelated dates) the best of 18 models matched or beat
+the winner's Sharpe of 0.92 three times; in 2016-2024 the average 10-day return after a buy signal (0.51%) was lower than
+on other days (0.68%); 29 unseen trades are too few to rule out luck. Needs forward paper trading.
+
 `paper_data/` holds `account.json` (balance and trades), `journal.jsonl` (every entry, exit and filtered signal),
 `state.json` (dashboard) and `reports/`. Delete the folder to reset the account.
