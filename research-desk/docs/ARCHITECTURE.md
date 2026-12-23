@@ -283,7 +283,7 @@ current equity.
 
 `risk --drill` sends every trade of all 33 strategies through the desk at once. The limits
 held: open risk stayed below Rs 30,000, and trading halted on 12 March 2020 with equity never
-below Rs 4.60 lakh. When every halt was lifted the next morning, the account fell to Rs 0.41
+below Rs 4.59 lakh. When every halt was lifted the next morning, the account fell to Rs 0.41
 lakh by the end of 2024.
 
 What the limits cannot do:
