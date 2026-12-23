@@ -109,3 +109,14 @@ def last_trades(store: Store, strategy_id: str) -> list[dict] | None:
           AND json_extract_string(s.payload, '$.params.strategy_id') = ?
         ORDER BY f.seq DESC LIMIT 1""", [FAMILY, strategy_id]).fetchone()
     return json.loads(Path(row[0]).read_text()) if row else None
+
+
+def replay_holdout(store: Store, strategy_id: str) -> list[dict]:
+    """Trades decided from 2025 on. Only validation.judge.open_holdout may call this: it
+    checks permission and records the attempt first."""
+    spec = next(s for _, s in stored(store, usable_only=False) if s.id == strategy_id)
+    view = store.as_of(datetime.now(IST))
+    states = market_states(view, since=HOLDOUT_START)
+    trades, _ = simulate(spec, states, traded_prices(view), settlement_levels(view),
+                         PAPER.capital * PAPER.max_risk_per_trade)
+    return json.loads(json.dumps([asdict(t) for t in trades], default=str))

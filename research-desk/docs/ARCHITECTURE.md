@@ -39,7 +39,7 @@ same allowlist. It has no API key and can reach only Binance's public funding hi
 | 3 | News and sentiment | `news` | **Built** |
 | 4 | Strategy generation | `strategy` | **Built** |
 | 5 | Backtesting and transaction costs | `backtest`, `costs` | **Built** |
-| 6 | Independent validation | `validation` | Next |
+| 6 | Independent validation | `validation` | **Built** |
 | 7 | Portfolio risk | `risk` | |
 | 8 | Paper trading | `paper` | |
 | 9 | Telegram | `notify` | |
@@ -223,6 +223,40 @@ component 6 should count distinct strategies.
 
 Known limits: an early exit can cost more than the stated risk, because that is worked out at
 expiry (89 trades did, 2 lost over Rs 10,000). Margin is not modelled.
+
+## Component 6: independent validation
+
+`validation` may not import strategy or backtest code (a test enforces it). It reads the
+experiment record and the market data, and reaches its own verdict. Only `costs` is shared.
+
+**Stage 1, data before 2025.** All must hold:
+
+1. The trade log survives an audit: dates, lot size, prices, contracts traded, settlement,
+   risk and net result are recomputed for every trade.
+2. At least 30 trades.
+3. Profitable after costs, also with double slippage.
+4. Profitable without its best year.
+5. At most a 5% chance that the best of all strategies ever tried looks this good by luck
+   (`luck.py`, a bootstrap reality check on monthly results).
+
+**Stage 2, data from 2025.** Only after a stage 1 pass, and once per strategy ever. The attempt
+is recorded before the data is read. Later attempts face a stricter limit.
+
+First verdict: 3,155 trades audited with 0 problems, 0 of 33 strategies passed, and the
+holdout has not been opened.
+
+How good is the judge? Measured on this desk's own monthly results:
+
+- Worthless sets of 33 had a false pass in 3% and 6% of trials (two runs of 300 and 250).
+- With 33 strategies, a real edge of 10 points a trade is accepted about 9 times in 10 when
+  there are 200 to 300 trades, but one of 20 points only about 1 time in 7 with 51 trades.
+  **Few ideas that trade often can be judged; many that trade rarely cannot.**
+- Stage 2 alone is not strict: two years passes about 12% of worthless strategies (up to 32%
+  for the most lopsided). Together with stage 1 the rate is around 1% or less.
+
+It does not re-check that a strategy's own entry condition, target or stop was followed. It
+cannot foresee a kind of loss that never happened in the data. The ledger can only count
+attempts made on the same computer.
 
 ## Design decisions
 

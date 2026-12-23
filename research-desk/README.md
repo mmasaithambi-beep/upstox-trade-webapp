@@ -65,7 +65,14 @@ Then replay the usable ones on data before 2025, with charges and slippage:
 .venv/bin/python -m niftydesk trades 8081b2acb3        # each trade behind one result
 ```
 
-Nothing here is accepted until component 6 has validated it. Do not trade on it.
+Finally, ask the independent judge. It re-checks every trade and allows for how many
+strategies were tried:
+
+```bash
+.venv/bin/python -m niftydesk validate
+```
+
+Do not trade on a strategy that has not passed. So far none has.
 
 ## Collect live data on Windows
 

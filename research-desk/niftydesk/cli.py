@@ -26,10 +26,11 @@ from .data.live import snapshot
 from .data.schema import create_tables
 from .news.collect import update_news
 from .news.summary import news_tone, scored_headlines
-from .backtest.run import MIN_TRADES, backtest, last_trades
+from .backtest.run import MIN_TRADES, backtest, last_trades, replay_holdout
 from .strategy.build import Proposal, propose
 from .strategy.generate import generate, stored
 from .strategy.market import market_states
+from .validation.judge import judge, open_holdout
 
 NSE = "https://nsearchives.nseindia.com/content"
 FORBIDDEN = (
@@ -312,6 +313,43 @@ def run_trades(args) -> int:
     return 0
 
 
+def run_validate(args) -> int:
+    settings = load_settings()
+    evidence = settings.data_dir / "evidence"
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        rows = judge(store, evidence)
+        if not rows:
+            print("Nothing to judge. Run `generate` and `backtest` first.")
+            return 1
+        print(f"{sum(r['trades'] for r in rows):,} trades of {len(rows)} strategies re-checked: "
+              f"{sum(len(r['problems']) for r in rows)} problems\n")
+        print(f"{'strategy':<11}{'net':>9}{'t':>7}{'luck':>7}  verdict")
+        for r in sorted(rows, key=lambda r: r["luck"]):
+            shown = ">99%" if r["luck"] > 0.99 else f"{r['luck']:.0%}"
+            print(f"{r['strategy_id']:<11}{r['net']:>9,}{r['t']:>7.2f}{shown:>7}  "
+                  f"{'; '.join(r['reasons']) or 'PASSED'}")
+            for problem in r["problems"]:
+                print(f"    {problem}")
+        passed = [r["strategy_id"] for r in sorted(rows, key=lambda r: r["luck"]) if not r["reasons"]]
+        print(f"\n{len(passed)} of {len(rows)} passed on data before {HOLDOUT_START}. "
+              "'luck' is the chance that the best of this many worthless strategies looks as good.")
+        if not passed:
+            print("The 2025-26 data stays unopened.")
+        elif not args.open_holdout:
+            print("Each may be tested ONCE on the 2025-26 data: validate --open-holdout")
+        for strategy in passed if args.open_holdout else []:
+            try:
+                r = open_holdout(store, strategy, lambda s=strategy: replay_holdout(store, s), evidence)
+            except PermissionError as e:
+                print(e)
+                continue
+            print(f"{strategy} on unseen data: {r['trades']} trades, net {r['net']:,}, luck "
+                  f"{r['luck']:.1%} (needs {r['max_luck']:.1%}): "
+                  f"{'; '.join(r['reasons']) or 'PASSED'}")
+    return 0
+
+
 def run_ideas(args) -> int:
     """What each usable strategy would do next. For inspection only."""
     settings = load_settings()
@@ -404,6 +442,10 @@ def main() -> int:
     p.set_defaults(run=run_ideas)
     commands.add_parser("backtest", help="replay the usable strategies before 2025, with costs"
                         ).set_defaults(run=run_backtest)
+    p = commands.add_parser("validate", help="independent verdict on every backtested strategy")
+    p.add_argument("--open-holdout", action="store_true",
+                   help="test strategies that passed on 2025-26 data, once ever")
+    p.set_defaults(run=run_validate)
     p = commands.add_parser("trades", help="every trade in a strategy's latest backtest")
     p.add_argument("strategy")
     p.set_defaults(run=run_trades)
