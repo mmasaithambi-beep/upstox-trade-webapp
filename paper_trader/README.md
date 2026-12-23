@@ -8,7 +8,7 @@ python3 -m paper_trader once              # one check
 python3 -m paper_trader run --minutes 60  # check every 5 min, then write a session report
 python3 -m paper_trader serve             # dashboard at http://localhost:8000/dashboard.html
 python3 -m unittest discover tests
-python3 tools/replay.py                   # replay the rules over past candles
+python3 tools/backtest.py                 # multi-year backtest (downloads history first)
 ```
 
 ## How conflicts in the brief were resolved
@@ -38,7 +38,23 @@ python3 tools/replay.py                   # replay the rules over past candles
 - Upstox public candles (index, ETF, futures, option prices and open interest), Upstox holiday/timing calendar, Yahoo for LINK.
 - No order book: Upstox needs an access token for it. LINK's source has patchy intraday volume, so its daily volume is used.
 - Starting capital (INR 1,00,000), fees and slippage are assumptions. Tax, including crypto TDS, is not modelled.
-- **The strategy has no demonstrated edge.** See the replay before trusting it with money.
+
+## Backtest: no demonstrated edge
+
+Indices, 11 Feb 2022 to 22 Dec 2026, live rules, untuned, after assumed costs:
+
+| | Score > 70 (live rule) | Score > 59 (scaled for missing data) |
+|---|---|---|
+| Trades | 50 | 157 |
+| Win rate | 42% | 37% |
+| Total return | +0.83% | +6.75% |
+| Max drawdown | 7.16% | 6.55% |
+| Profit factor | 1.06 | 1.16 |
+| Average trade (95% interval) | +0.04% (-0.33% to +0.42%) | +0.09% (-0.13% to +0.31%) |
+
+Buying and holding NIFTYBEES returned +54.46% before costs. Both intervals include zero. Option chains and order books
+have no history, so they scored 0; the live score, which includes options, is therefore untested. LINK had under
+two months of data and produced no trades.
 
 `paper_data/` holds `account.json` (balance and trades), `journal.jsonl` (every entry, exit and filtered signal),
 `state.json` (dashboard) and `reports/`. Delete the folder to reset the account.
