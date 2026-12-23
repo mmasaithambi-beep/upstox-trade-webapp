@@ -12,31 +12,15 @@ from pathlib import Path
 from ..core.clock import HOLDOUT_START, IST
 from ..core.config import PAPER
 from ..core.experiments import Ledger
-from ..core.store import AsOfView, Store
+from ..core.store import Store
 from ..costs import slippage as slip
+from ..data.settlement import settlement_levels
 from ..strategy.generate import stored
 from ..strategy.market import market_states, traded_prices
 from .engine import Trade, simulate
 
 FAMILY = "backtest"
 MIN_TRADES = 30
-
-
-def settlement_levels(view: AsOfView) -> dict[date, float]:
-    """The index level options settle against, for every session.
-
-    On expiry day NSE's settlement column holds this level, but not in 2019 and on some
-    days in 2020. The NIFTY close is used wherever the two are more than 2% apart.
-    """
-    index = view.read("index_daily", name="NIFTY 50", columns=["trade_date", "close"])
-    levels = {r.trade_date.date(): float(r.close) for r in index.itertuples()}
-    options = view.read("fo_daily", kind="OPT", columns=["trade_date", "expiry", "settle"])
-    final = options[options["trade_date"] == options["expiry"]].groupby("trade_date")["settle"].median()
-    for day, settle in final.items():
-        close = levels.get(day.date())
-        if close and abs(settle / close - 1) <= 0.02:
-            levels[day.date()] = float(settle)
-    return levels
 
 
 def summarise(trades: list[Trade]) -> dict:

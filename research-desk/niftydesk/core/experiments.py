@@ -109,6 +109,12 @@ class Ledger:
         if not run.finished:
             self._append(run.id, "ABANDONED", {})
 
+    def note(self, experiment_id: str, event: str, payload: dict) -> None:
+        """Add one event of a long-running record, such as paper trading."""
+        if event in ("STARTED", "FINISHED", "FAILED", "ABANDONED"):
+            raise ValueError(f"{event} may only be written by run()")
+        self._append(experiment_id, event, payload)
+
     def trials(self, family: str) -> int:
         """How many variants were tried. Validation uses this to discount lucky results."""
         return self._con.execute(

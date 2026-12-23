@@ -83,6 +83,16 @@ Do not trade on a strategy that has not passed. So far none has.
 .venv/bin/python -m niftydesk risk --resume "back, checked open trades"
 ```
 
+## Paper trading
+
+Runs by itself inside `collect`, once `generate` has been run. To see what it did:
+
+```bash
+.venv/bin/python -m niftydesk paper
+```
+
+It uses pretend money and live quotes. No order is ever sent.
+
 ## Collect live data on Windows
 
 1. Install [Python](https://www.python.org/downloads/) 3.11 or newer.

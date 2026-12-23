@@ -1,5 +1,6 @@
 # Sets up the research desk on Windows and schedules three tasks:
-#   NiftyDesk Collect   weekdays 09:10, stores NIFTY option quotes until the close
+#   NiftyDesk Collect   weekdays 09:10, stores NIFTY option quotes until the close,
+#                       and follows paper trades (pretend money) with them
 #   NiftyDesk Ingest    daily 21:15, downloads NSE's end-of-day files
 #   NiftyDesk News      every hour at 5 past, stores new headlines
 # They only read public data and cannot place an order. They run without a window; see

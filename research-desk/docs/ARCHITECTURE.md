@@ -41,8 +41,8 @@ same allowlist. It has no API key and can reach only Binance's public funding hi
 | 5 | Backtesting and transaction costs | `backtest`, `costs` | **Built** |
 | 6 | Independent validation | `validation` | **Built** |
 | 7 | Portfolio risk | `risk` | **Built** |
-| 8 | Paper trading | `paper` | Next |
-| 9 | Telegram | `notify` | |
+| 8 | Paper trading | `paper` | **Built** |
+| 9 | Telegram | `notify` | Next |
 | 10 | Daily report | `report` | |
 
 ## How each requirement is enforced
@@ -281,18 +281,46 @@ current equity.
   last valued more than 15 minutes ago.
 - **Everything is recorded** in `risk_events`; halts survive a restart.
 
+- **Similar bets.** At most two open positions may need the same thing from NIFTY: up, down,
+  calm, or a big move. This was added with component 8.
+
 `risk --drill` sends every trade of all 33 strategies through the desk at once. The limits
-held: open risk stayed below Rs 30,000, and trading halted on 12 March 2020 with equity never
-below Rs 4.59 lakh. When every halt was lifted the next morning, the account fell to Rs 0.41
-lakh by the end of 2024.
+held: open risk stayed below Rs 30,000 and the first halt came on 3 August 2020. With that halt
+left in force the lowest equity was Rs 4.52 lakh; with every halt lifted the next morning it
+fell to Rs 1.09 lakh. The similar-bets limit cut the worst day from Rs 29,588 to Rs 15,865.
 
 What the limits cannot do:
 
-- **A daily limit stops new trades, not losses on open ones.** The worst day lost Rs 29,588
-  (19 February 2020). Six strategies held nearly the same put bet when NIFTY jumped.
-- There is no limit on similar bets yet, and margin is not modelled.
+- **A daily limit stops new trades, not losses on open ones.** That is why the worst day in the
+  drill exceeds Rs 10,000.
+- Broker margin is not modelled.
 - The backtest applies Rs 10,000 without the safety margin, so the desk refuses 362 of its
   3,155 trades. The next set of strategies should be backtested with the desk's rule.
+
+## Component 8: paper trading
+
+`paper/desk.py` runs inside the live collector, after each saved set of quotes. It follows
+the backtest's timeline: decide from the previous session's files, trade in the last half
+hour, judge target and stop once a day, act on them the next session, settle at expiry.
+
+- **Real quotes.** It buys at the ask and sells at the bid. Quotes must be under 4 minutes old,
+  come from an open market and offer enough quantity; otherwise it waits, then skips the day.
+- **What it follows.** Validated strategies, of which there are none, and two practice ones
+  agreed with the owner: `8081b2acb3` and `24af657e96`. Both failed validation and are
+  labelled UNPROVEN. Practice does not open the 2025-26 holdout and approves nothing.
+- **Permission.** Every new position needs the risk desk's yes.
+- **Record.** Events go into the hash-chained experiment record, and the state is rebuilt from
+  it at every start. A step is saved whole or not at all.
+- **Calendar.** Session hours and holidays come from Upstox's public calendar.
+
+Checked by replaying 2019 to 2024 through the paper trader with quotes made from past closes
+plus the assumed slippage. For `24af657e96` all 66 closed trades matched the backtest exactly.
+For `8081b2acb3`, 44 matched; the other differences come from the risk desk's safety margin,
+which refuses 7 of the 51. **Under those rules it made Rs 8,126, not Rs 21,195.**
+
+Known limits: it has not yet run in a live session. It assumes one lot does not move the
+price and that all legs fill at once. If the computer is off in the closing half hour, that
+day's entry or exit is missed.
 
 ## Design decisions
 

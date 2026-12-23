@@ -75,3 +75,15 @@ def propose(spec: StrategySpec, state: MarketState) -> Proposal | str:
     lot = state.lots[expiry]
     return Proposal(spec.id, state.day, tuple(legs), lot, net_premium(legs) * lot,
                     worst * lot, best * lot)
+
+
+def exit_levels(spec: StrategySpec, legs: tuple[Leg, ...]) -> tuple[float, float]:
+    """(target, stop) in points per unit, both positive; infinite when there is none.
+
+    The target is a share of the best case or, where that is unlimited, of the premium paid.
+    The stop is a share of the worst case.
+    """
+    worst, best = extremes(list(legs))
+    base = best if math.isfinite(best) else -net_premium(list(legs))
+    return (spec.take_profit * base if spec.take_profit else math.inf,
+            spec.stop_loss * -worst if spec.stop_loss else math.inf)

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import gzip
 import json
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 import pandas as pd
 
-from ..core.clock import IST
+from ..core.clock import IST, derivatives_session
 from ..core.http import Fetched, ReadOnlyHttp
 from ..core.store import Store
 from .ingest import append
@@ -149,3 +151,70 @@ def snapshot(store: Store, http: ReadOnlyHttp, expiries: int = 3) -> tuple[bool,
         lines.append(f"option chain {expiry}: {len(df)} options, {two_sided} with bid and ask"
                      + ("" if is_open else " (market closed: not tradable)"))
     return is_open, lines
+
+
+@dataclass(frozen=True)
+class Quote:
+    bid: float
+    bid_qty: int
+    ask: float
+    ask_qty: int
+    volume: int  # units traded today
+
+    @property
+    def usable(self) -> bool:
+        return 0 < self.bid <= self.ask
+
+    def closable(self, side: int) -> bool:
+        """Can a position of this side be closed? A bought option nobody bids for is
+        worthless and can be given up at zero."""
+        return self.usable or (side > 0 and self.bid == 0 < self.ask)
+
+    @property
+    def mid(self) -> float:
+        return (self.bid + self.ask) / 2
+
+    def price(self, side: int) -> float:
+        """What buying (+1) costs or selling (-1) fetches right now."""
+        return self.ask if side > 0 else self.bid
+
+    def size(self, side: int) -> int:
+        return self.ask_qty if side > 0 else self.bid_qty
+
+
+def latest_quotes(store: Store, now: datetime, max_age: timedelta = timedelta(minutes=4)
+                  ) -> dict[tuple[date, str, float], Quote]:
+    """(expiry, option type, strike) -> newest quote, only fresh ones from an open market."""
+    rows = store.con.execute("""
+        SELECT expiry, option_type, strike, coalesce(bid, 0), coalesce(bid_qty, 0),
+               coalesce(ask, 0), coalesce(ask_qty, 0), coalesce(volume_units, 0)
+        FROM option_chain WHERE market_open AND snapshot_at BETWEEN ? AND ?
+        QUALIFY row_number() OVER (PARTITION BY expiry, option_type, strike
+                                   ORDER BY snapshot_at DESC) = 1""",
+        [now - max_age, now]).fetchall()
+    return {(e, t, k): Quote(*rest) for e, t, k, *rest in rows}
+
+
+def exchange_calendar(http: ReadOnlyHttp) -> Callable[[date], tuple[datetime, datetime] | None]:
+    """A function giving a day's NSE derivatives hours, or None when closed.
+
+    From Upstox's public calendar, which knows holidays and special sessions. Holidays of the
+    next year appear only once NSE has announced them.
+    """
+    known: dict[date, tuple[datetime, datetime] | None] = {}
+
+    def hours(day: date) -> tuple[datetime, datetime] | None:
+        if day not in known:
+            f = http.get(f"{UPSTOX}/market/timings/{day}")
+            if f.status != 200:
+                raise ConnectionError(f"exchange calendar: HTTP {f.status}")
+            known[day] = None
+            for row in json.loads(f.content)["data"]:
+                if row["exchange"] == "NFO":
+                    start, end = (datetime.fromtimestamp(row[k] / 1000, IST)
+                                  for k in ("start_time", "end_time"))
+                    # It lists 15:45 on normal days; trading stops at 15:40.
+                    known[day] = start, min(end, derivatives_session(day)[1])
+        return known[day]
+
+    return hours

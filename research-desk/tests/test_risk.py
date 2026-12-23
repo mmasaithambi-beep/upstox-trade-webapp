@@ -10,7 +10,7 @@ import pytest
 from niftydesk.backtest.drill import replay
 from niftydesk.core.clock import IST
 from niftydesk.core.store import Store
-from niftydesk.risk.desk import Leg, Position, RiskDesk, position_risk
+from niftydesk.risk.desk import Leg, Position, RiskDesk, bet, position_risk
 
 NOW = datetime(2026, 1, 5, 15, 30, tzinfo=IST)
 EXPIRY = date(2026, 1, 13)
@@ -80,13 +80,34 @@ def test_risk_per_trade(desk):
 
 
 def test_total_risk_counts_open_and_just_allowed_trades(desk):
-    held = [spread(marks=(30.0, 10.0))] * 3  # 18,540
+    fall = Position("d", EXPIRY, 65, (Leg(-1, "CE", 25000, 30.0), Leg(1, "CE", 25100, 10.0)),
+                    (30.0, 10.0))
+    held = [spread(marks=(30.0, 10.0)), fall, fall]  # 18,540
     desk.observe(NOW, 500_000.0, held)
     assert desk.check(NOW, spread()).allowed  # 24,720
     d = desk.check(NOW, spread())  # 30,900
     assert not d.allowed and "open risk" in why(d)
     desk.observe(NOW, 500_000.0, held)  # the allowed order was never filled
     assert desk.check(NOW, spread()).allowed
+
+
+@pytest.mark.parametrize("legs, expected", [
+    ([(-1, "PE", 25000), (1, "PE", 24900)], "up"), ([(1, "CE", 25000), (-1, "CE", 25100)], "up"),
+    ([(-1, "CE", 25000), (1, "CE", 25100)], "down"), ([(1, "PE", 25000), (-1, "PE", 24900)], "down"),
+    ([(-1, "PE", 24800), (1, "PE", 24700), (-1, "CE", 25200), (1, "CE", 25300)], "calm"),
+    ([(1, "PE", 24800), (1, "CE", 25200)], "a big move"), ([(1, "CE", 25000)], "up"),
+])
+def test_what_a_position_needs_from_nifty(legs, expected):
+    assert bet(Position("s", EXPIRY, 65, tuple(Leg(*g, 10.0) for g in legs))) == expected
+
+
+def test_at_most_two_similar_bets(desk):
+    desk.observe(NOW, 500_000.0, [spread(marks=(30.0, 10.0))])
+    call_spread = Position("c", EXPIRY, 65, (Leg(1, "CE", 25000, 40.0), Leg(-1, "CE", 25100, 10.0)))
+    assert desk.check(NOW, call_spread).allowed  # different options, same bet
+    assert "same: up" in why(desk.check(NOW, spread()))
+    fall = Position("d", EXPIRY, 65, (Leg(1, "PE", 25000, 40.0), Leg(-1, "PE", 24900, 10.0)))
+    assert desk.check(NOW, fall).allowed
 
 
 def test_daily_loss_blocks_the_rest_of_the_day_only(desk):

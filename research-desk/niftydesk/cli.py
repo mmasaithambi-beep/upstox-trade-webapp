@@ -19,15 +19,17 @@ from .core.config import load_settings
 from .core.experiments import Ledger
 from .core.http import EgressBlocked, ReadOnlyHttp, check_url
 from .core.store import Store
+from .costs.slippage import fill_price
 from .data.audit import audit, summary
 from .data.collector import collect
 from .data.ingest import ingest, rebuild
-from .data.live import snapshot
+from .data.live import exchange_calendar, snapshot
 from .data.schema import create_tables
 from .news.collect import update_news
 from .news.summary import news_tone, scored_headlines
 from .backtest.drill import drill
 from .backtest.run import MIN_TRADES, backtest, last_trades, replay_holdout
+from .paper.desk import PaperDesk
 from .risk.desk import RiskDesk
 from .strategy.build import Proposal, propose
 from .strategy.generate import generate, stored
@@ -201,12 +203,19 @@ def run_live(args) -> int:
 def run_collect(args) -> int:
     settings = load_settings()
     http = ReadOnlyHttp(settings.upstox_analytics_token)
+    calendar = exchange_calendar(http)
 
     def take() -> tuple[bool, list[str]]:
         # Opened per snapshot, so other commands can use the database in between.
         with Store(settings.db_path, settings.raw_dir) as store:
             create_tables(store)
-            return snapshot(store, http)
+            is_open, lines = snapshot(store, http)
+            if is_open:
+                try:
+                    lines += PaperDesk(store, calendar).step(datetime.now(IST))
+                except Exception as e:  # quotes must still be collected
+                    lines.append(f"paper: skipped, {type(e).__name__}: {e}")
+            return is_open, lines
 
     collect(take, args.every, log=lambda line: print(line, flush=True))
     return 0
@@ -389,6 +398,44 @@ def run_risk(args) -> int:
     return 0
 
 
+def run_paper(args) -> int:
+    settings = load_settings()
+    http = ReadOnlyHttp(settings.upstox_analytics_token)
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        desk = PaperDesk(store, exchange_calendar(http))
+        for line in desk.settle(datetime.now(IST)):
+            print(line)
+    if not desk.strategies:
+        print("Nothing to follow yet. Run `generate` first.")
+        return 1
+    print("PAPER ONLY: pretend money. No order is ever sent.\n\nFollowing:")
+    for strategy, (label, spec) in desk.strategies.items():
+        last = max((d for s, d in desk.done if s == strategy), default=None)
+        print(f"  {strategy} [{label.upper()}] {spec.describe()}\n      last decision: "
+              + (f"{last}, {desk.done[strategy, last]}" if last else "none yet"))
+    halted = desk.risk.halted()
+    print(f"\nCash Rs {desk.cash():,.0f}, new trades {'HALTED: ' + halted if halted else 'allowed'}")
+    closed = [t for t in desk.trades.values() if t.closed]
+    print(f"{len(desk.open_trades())} open, {len(closed)} closed, closed trades net "
+          f"Rs {sum(t.net for t in closed):,.0f}")
+    paid = assumed = 0.0
+    for t in desk.trades.values():
+        print(f"\n{t.id} [{t.label}] opened {t.opened:%d %b %H:%M}, expiry {t.expiry}, "
+              + (f"closed {t.closed} ({t.why}), NET Rs {t.net:,.0f}" if t.closed else "OPEN"))
+        for i, g in enumerate(t.legs):
+            print(f"    {'BUY ' if g.side > 0 else 'SELL'} {t.quantity} x {g.strike:g} "
+                  f"{g.option_type} @ {g.price}" + (f" -> {t.out[i]:g}" if t.closed else ""))
+            fills = [(g.side, g.price, t.mids[i])]
+            fills += [(-g.side, t.out[i], t.out_mids[i])] if t.out_mids else []
+            for side, price, mid in fills:
+                paid += abs(price - mid)
+                assumed += abs(fill_price(side, mid) - mid)
+    if assumed:
+        print(f"\nReal bid-ask cost so far: {paid / assumed:.0%} of what the backtest assumes")
+    return 0
+
+
 def run_ideas(args) -> int:
     """What each usable strategy would do next. For inspection only."""
     settings = load_settings()
@@ -481,6 +528,8 @@ def main() -> int:
     p.set_defaults(run=run_ideas)
     commands.add_parser("backtest", help="replay the usable strategies before 2025, with costs"
                         ).set_defaults(run=run_backtest)
+    commands.add_parser("paper", help="paper trades and what was decided"
+                        ).set_defaults(run=run_paper)
     p = commands.add_parser("risk", help="risk limits, halts and a stress drill")
     p.add_argument("--halt", metavar="WHY", help="stop all new paper trades")
     p.add_argument("--resume", metavar="REVIEW", help="end a halt, saying what you reviewed")

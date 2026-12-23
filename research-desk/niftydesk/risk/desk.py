@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 
@@ -19,6 +20,7 @@ from ..core.store import Store
 # Early exits can lose more than the worst case at expiry, and charges come on top. In 3,155
 # backtested trades before 2025, 12 lost more than risk x 1.15 + Rs 200.
 MARGIN_SHARE, MARGIN_RUPEES = 0.15, 200.0
+MAX_SAME_BET = 2  # open positions that need the same thing from NIFTY
 MAX_AGE = timedelta(minutes=15)  # an account older than this is not trusted
 
 
@@ -71,6 +73,26 @@ def position_risk(p: Position) -> float:
     return max(0.0, -worst * p.quantity) * (1 + MARGIN_SHARE) + MARGIN_RUPEES
 
 
+def bet(p: Position) -> str:
+    """What the position needs from NIFTY: "up", "down", "calm" or "a big move".
+
+    Compares results well below, well above and in the middle of the strikes.
+    """
+    strikes = [g.strike for g in p.legs]
+    middle = (min(strikes) + max(strikes)) / 2
+    reach = max(strikes) - middle + 0.05 * middle
+
+    def result(level: float) -> float:
+        return sum(g.side * max(0.0, level - g.strike if g.option_type == "CE"
+                                else g.strike - level) for g in p.legs)
+
+    low, centre, high = (result(middle + d) for d in (-reach, 0, reach))
+    tolerance = 0.1 * max(abs(low - centre), abs(high - centre), abs(high - low))
+    if abs(high - low) > tolerance:
+        return "up" if high > low else "down"
+    return "calm" if centre > low else "a big move"
+
+
 class RiskDesk:
     """Keeps its own record of equity, halts and decisions in the database."""
 
@@ -81,6 +103,7 @@ class RiskDesk:
             strategy_id VARCHAR, allowed BOOLEAN, risk DOUBLE, note VARCHAR)""")
         self._seen: datetime | None = None
         self._open_risk = math.inf
+        self._bets: Counter[str] = Counter()
         # Current state, rebuilt from the record at every start by the same code that
         # keeps it up to date, so the two cannot disagree.
         self._seq, self._last = 0, None
@@ -142,6 +165,7 @@ class RiskDesk:
                             for g, m in zip(p.legs, p.marks))
         self._log(at, "equity", equity=equity)
         self._seen, self._open_risk = at, sum(position_risk(p) for p in positions)
+        self._bets = Counter(bet(p) for p in positions)
         peak, limit = self.peak(), self.limits()["fall from peak"]
         if equity <= peak - limit and not self.halted():
             self._log(at, "halt", f"equity {equity:,.0f} is Rs {peak - equity:,.0f} below its peak")
@@ -195,10 +219,15 @@ class RiskDesk:
         elif risk > limits["risk per trade"]:
             reasons.append(f"too risky alone: Rs {risk:,.0f} with the safety margin, "
                            f"over Rs {limits['risk per trade']:,.0f}")
+        if math.isfinite(risk):
+            kind = bet(order)
+            if self._bets[kind] >= MAX_SAME_BET:
+                reasons.append(f"{MAX_SAME_BET} open trades already need NIFTY to do the same: {kind}")
         if order.expiry < day:
             reasons.append("the options have expired")
         if not reasons:
             self._open_risk += risk
+            self._bets[bet(order)] += 1
         self._log(at, "decision", "; ".join(reasons) or json.dumps(asdict(order), default=str),
                   strategy=order.strategy_id, allowed=not reasons, risk=risk)
         return Decision(not reasons, tuple(reasons), risk)

@@ -14,7 +14,6 @@ different options agree with each other within about 3 points; opening prices di
 
 from __future__ import annotations
 
-import math
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -22,9 +21,9 @@ from datetime import date
 
 from ..costs.charges import expiry_charges, order_charges
 from ..costs.slippage import fill_price
-from ..strategy.build import Proposal, propose
+from ..strategy.build import Proposal, exit_levels, propose
 from ..strategy.market import Chain, MarketState
-from ..strategy.payoff import Leg, extremes, net_premium
+from ..strategy.payoff import Leg, extremes
 from ..strategy.spec import StrategySpec
 
 
@@ -105,11 +104,7 @@ def _trade(spec, proposal, entry_day, chains, sessions, settlements, max_risk, s
     if -worst * quantity > max_risk:
         return "over the risk limit"
 
-    target = stop = math.inf
-    if spec.take_profit:  # with no best case (long strangle): a share of the premium paid
-        target = spec.take_profit * (best if math.isfinite(best) else -net_premium(list(legs)))
-    if spec.stop_loss:
-        stop = spec.stop_loss * -worst
+    target, stop = exit_levels(spec, legs)
 
     why = ""
     for day in (d for d in sessions if entry_day < d <= last_day):
