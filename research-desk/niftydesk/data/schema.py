@@ -30,10 +30,11 @@ TABLES: dict[str, tuple[str, list[str]]] = {
     "index_bars": ("""
         name VARCHAR, bar_start TIMESTAMPTZ, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE""",
         ["name", "bar_start"]),
+    # `market_open` is false for leftover quotes seen outside trading hours: never fill on them.
     "option_chain": ("""
-        snapshot_at TIMESTAMPTZ, expiry DATE, strike DOUBLE, option_type VARCHAR, spot DOUBLE,
+        snapshot_at TIMESTAMPTZ, market_open BOOLEAN, expiry DATE, strike DOUBLE, option_type VARCHAR, spot DOUBLE,
         ltp DOUBLE, bid DOUBLE, bid_qty BIGINT, ask DOUBLE, ask_qty BIGINT,
-        volume BIGINT, oi_units BIGINT, iv DOUBLE, delta DOUBLE, gamma DOUBLE,
+        volume_units BIGINT, oi_units BIGINT, iv DOUBLE, delta DOUBLE, gamma DOUBLE,
         theta DOUBLE, vega DOUBLE""",
         ["snapshot_at", "expiry", "strike", "option_type"]),
 }

@@ -82,7 +82,18 @@ def nifty_expiries(http: ReadOnlyHttp, today: date) -> list[date]:
     return sorted(d for d in found if d >= today)
 
 
-def parse_option_chain(f: Fetched, expiry: date) -> pd.DataFrame:
+def market_is_open(f: Fetched) -> bool:
+    """Whether NIFTY is ticking: its newest bar began within the last 5 minutes.
+
+    Uses the data instead of a timetable, so holidays and special sessions work.
+    """
+    starts = [datetime.fromisoformat(c[0]) for c in json.loads(f.content)["data"]["candles"]]
+    return bool(starts) and f.fetched_at - max(starts) < timedelta(minutes=5)
+
+
+def parse_option_chain(f: Fetched, expiry: date, market_open: bool) -> pd.DataFrame:
+    """Upstox reports volume in units (hence `volume_units`); NSE's daily files use
+    contracts. On 23 Dec 2026 the two agreed exactly after dividing by the lot size."""
     rows = []
     for item in json.loads(f.content)["data"]:
         if item["expiry"] != expiry.isoformat():
@@ -93,11 +104,11 @@ def parse_option_chain(f: Fetched, expiry: date) -> pd.DataFrame:
                 continue
             greeks = item[side].get("option_greeks") or {}
             rows.append({
-                "snapshot_at": f.fetched_at, "expiry": expiry, "strike": item["strike_price"],
+                "snapshot_at": f.fetched_at, "market_open": market_open, "expiry": expiry, "strike": item["strike_price"],
                 "option_type": option_type, "spot": item["underlying_spot_price"],
                 "ltp": quote["ltp"], "bid": quote["bid_price"], "bid_qty": quote["bid_qty"],
                 "ask": quote["ask_price"], "ask_qty": quote["ask_qty"],
-                "volume": quote["volume"], "oi_units": quote["oi"],
+                "volume_units": quote["volume"], "oi_units": quote["oi"],
                 **{g: greeks.get(g) for g in ("iv", "delta", "gamma", "theta", "vega")},
             })
     if not rows:
@@ -107,12 +118,14 @@ def parse_option_chain(f: Fetched, expiry: date) -> pd.DataFrame:
 
 def snapshot(store: Store, http: ReadOnlyHttp, expiries: int = 2) -> list[str]:
     """Collect what is available now. Returns one line per item, for display."""
-    lines = []
+    lines, is_open = [], False
     for name, key in INDICES.items():
         f = http.get(f"{UPSTOX}/historical-candle/intraday/{key}/1minute")
         if f.status != 200:
             lines.append(f"{name}: HTTP {f.status}")
             continue
+        if name == "NIFTY 50":
+            is_open = market_is_open(f)
         added = store_index_bars(store, name, f)
         last = store.con.execute(
             "SELECT bar_start, close FROM index_bars WHERE name = ? "
@@ -129,8 +142,9 @@ def snapshot(store: Store, http: ReadOnlyHttp, expiries: int = 2) -> list[str]:
         if f.status != 200:
             lines.append(f"option chain {expiry}: HTTP {f.status}")
             continue
-        df = parse_option_chain(f, expiry)
+        df = parse_option_chain(f, expiry, is_open)
         append(store, "option_chain", df, f.fetched_at, store.archive("option_chain", f))
         two_sided = ((df["bid"] > 0) & (df["ask"] > 0)).sum()
-        lines.append(f"option chain {expiry}: {len(df)} options, {two_sided} with bid and ask")
+        lines.append(f"option chain {expiry}: {len(df)} options, {two_sided} with bid and ask"
+                     + ("" if is_open else " (market closed: not tradable)"))
     return lines

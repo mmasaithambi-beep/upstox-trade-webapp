@@ -12,7 +12,9 @@ from niftydesk.core.clock import IST
 from niftydesk.core.http import Fetched, check_url
 from niftydesk.data import ingest as ing
 from niftydesk.data.audit import audit
-from niftydesk.data.live import parse_index_bars, parse_option_chain, store_index_bars
+from niftydesk.data.live import (
+    market_is_open, parse_index_bars, parse_option_chain, store_index_bars,
+)
 from niftydesk.data.parsers import (
     BadFile, parse_fo_bhavcopy, parse_index_close, parse_participant_oi,
 )
@@ -261,6 +263,15 @@ def test_repeated_and_revised_bars(db):
     assert db.as_of(later).read("index_bars").close.tolist() == [101.5]
 
 
+def test_market_open_follows_the_data():
+    def is_open(hour, minute, *rows):
+        return market_is_open(candles(*rows, at=datetime(2026, 12, 23, hour, minute, tzinfo=IST)))
+
+    assert is_open(10, 2, bar("10:00"), bar("10:01"))
+    assert not is_open(19, 53, bar("15:39"))
+    assert not is_open(10, 2)  # holiday: no bars today
+
+
 def test_option_chain_layout():
     quote = {"ltp": 148.9, "volume": 10, "oi": 650, "close_price": 1, "bid_price": 148.5,
              "bid_qty": 65, "ask_price": 149, "ask_qty": 130, "prev_oi": 0}
@@ -269,7 +280,7 @@ def test_option_chain_layout():
             "call_options": {"market_data": quote, "option_greeks": {"iv": 12.1, "delta": 0.5}},
             "put_options": {}}
     f = fetched(json.dumps({"data": [item]}).encode())
-    df = parse_option_chain(f, date(2026, 12, 29))
+    df = parse_option_chain(f, date(2026, 12, 29), True)
     assert df[["option_type", "bid", "ask", "iv"]].values.tolist() == [["CE", 148.5, 149, 12.1]]
     with pytest.raises(BadFile):
-        parse_option_chain(f, date(2027, 1, 5))
+        parse_option_chain(f, date(2027, 1, 5), True)

@@ -34,7 +34,7 @@ without API keys, and limited to public funding-rate calls.
 | # | Component | Package | Status |
 |---|---|---|---|
 | 0 | Architecture, safety, storage, experiment ledger | `core` | **Built** |
-| 1 | Historical and real-time data | `data` | **Built**; option chain awaits a token |
+| 1 | Historical and real-time data | `data` | **Built** |
 | 2 | Funding and volume anomalies | `anomaly` | Next |
 | 3 | News and sentiment | `news` | |
 | 4 | Strategy generation | `strategy` | |
@@ -67,7 +67,7 @@ A read-only Upstox token gives a second, external barrier.
 | Index close, P/E | NSE index file | Published about 23:20 IST |
 | FII/DII positioning | NSE participant OI | Published about 19:05 IST |
 | NIFTY and India VIX candles | Upstox public history | No token needed. 1-minute bars available |
-| Live option chain | Upstox | Needs a token (returns 401 without one) |
+| Live option chain | Upstox | Needs a read-only Analytics Token |
 | News | Google News RSS | Recent items only |
 | Yahoo Finance | Not used | Returned 429 |
 
@@ -116,8 +116,10 @@ Known gaps and limits:
 - **8 Jun 2021 participant data**: the title omits the year, so it was rejected.
 - NSE's open interest is occasionally restated by small amounts (always under 0.5% of
   the day's total here), for example when lot sizes change.
-- The option-chain reader follows Upstox's documented layout but has not yet been run
-  against a real response.
+- The live option chain gives volume in units, unlike NSE's daily file. On 23 Dec 2026
+  all 532 options matched NSE's file, and volume agreed exactly on all 451 that traded.
+- Upstox still returns quotes after the close. Those snapshots have
+  `market_open = false` and must never be used as fills.
 
 ## Design decisions
 
