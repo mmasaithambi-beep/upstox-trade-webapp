@@ -24,22 +24,23 @@ MAX_DATA_AGE_S = 300              # older prices cannot open a position
 MAX_VIX = 25.0
 MIN_ADX = 18.0                    # below this the market is directionless: stay out
 NO_ENTRY_BEFORE_CLOSE_S = 45 * 60
-MIN_TURNOVER = 10_000_000         # INR/day, 20-day median (block-deal days inflate a mean)
+MIN_TURNOVER = 10_000_000         # INR/day, 20-day median; applies to LINK only
 CYCLE_S = 300
 
 # Points available per category. Missing data earns 0 and is never rescaled away.
 WEIGHTS = {"trend": 25, "momentum": 20, "volume": 15, "structure": 20, "options": 15, "order_book": 5}
 
-# Indices are not tradable in the spot market, so each maps to an ETF that is.
+# Index positions are simulated directly at index prices, in fractional units. An index cannot be bought in the
+# real spot market, so these results are theoretical.
 # Costs are assumptions per side: pct covers taxes/fees, flat is brokerage in INR.
-ETF_COST = {"pct": 0.0002, "flat": 20.0, "slip": 0.0005}
+INDEX_COST = {"pct": 0.0002, "flat": 20.0, "slip": 0.0005}
 ASSETS = {
     "NIFTY 50": {"index": "NSE_INDEX|Nifty 50", "und": "NIFTY", "file": "NSE",
-                 "trade": "NSE_EQ|INF204KB14I2", "trade_name": "NIFTYBEES", "exch": "NSE", "cost": ETF_COST},
+                 "trade_name": "NIFTY 50 index", "exch": "NSE", "cost": INDEX_COST},
     "SENSEX": {"index": "BSE_INDEX|SENSEX", "und": "SENSEX", "file": "BSE",
-               "trade": "NSE_EQ|INF346A01034", "trade_name": "SENSEXIETF", "exch": "NSE", "cost": ETF_COST},
+               "trade_name": "SENSEX index", "exch": "BSE", "cost": INDEX_COST},
     "BANK NIFTY": {"index": "NSE_INDEX|Nifty Bank", "und": "BANKNIFTY", "file": "NSE",
-                   "trade": "NSE_EQ|INF204KB15I9", "trade_name": "BANKBEES", "exch": "NSE", "cost": ETF_COST},
+                   "trade_name": "BANK NIFTY index", "exch": "NSE", "cost": INDEX_COST},
     "LINK": {"yahoo": "LINK-INR", "trade_name": "LINK-INR", "exch": None,
              "cost": {"pct": 0.003, "flat": 0.0, "slip": 0.001}},
 }

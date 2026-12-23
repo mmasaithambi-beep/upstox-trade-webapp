@@ -61,14 +61,13 @@ class Account:
             g.append(f"{run} losses in a row today")
         return g
 
-    def size(self, price, stop_pct, cost, whole):
+    def size(self, price, stop_pct, cost):
         """Risk- and allocation-limited quantity. After a loss, exposure may not exceed the last trade's."""
         e = self.equity()
         notional = min(e * C.RISK_PER_TRADE / (stop_pct + 2 * (cost["pct"] + cost["slip"])), e * C.MAX_ALLOCATION)
         if self.s["trades"] and self.s["trades"][-1]["pnl"] < 0:
             notional = min(notional, self.s["trades"][-1]["notional"])
-        q = notional / price
-        return int(q) if whole else int(q * 1000) / 1000
+        return int(notional / price * 1000) / 1000
 
     def enter(self, name, a, price, stop_pct, total, parts, now=None):
         """Returns None on success, otherwise the reason it was refused."""
@@ -76,7 +75,7 @@ class Account:
         if self.breakers(now):
             return "; ".join(self.breakers(now))
         fill = price * (1 + cost["slip"])
-        qty = self.size(fill, stop_pct, cost, bool(a["exch"]))
+        qty = self.size(fill, stop_pct, cost)
         if qty <= 0:
             return "size rounds to zero"
         if stop_pct + cost["slip"] > C.MAX_STOP_PCT:

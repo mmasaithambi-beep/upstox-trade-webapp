@@ -125,7 +125,7 @@ def option_chain(exch, und, spot, width=6):
 
 
 def load(name, a):
-    """All frames for one asset. d/h1/m15 drive signals; m1 prices the tradable instrument."""
+    """All frames for one asset. d/h1/m15 drive signals; m1 prices the simulated fills."""
     now = time.time()
     if "yahoo" in a:
         s = a["yahoo"]
@@ -137,10 +137,9 @@ def load(name, a):
     with ThreadPoolExecutor(6) as ex:
         fut = near_future(a["file"], a["und"])
         jobs = [ex.submit(upstox, a["index"], "days", 1, 365), ex.submit(upstox, a["index"], "hours", 1, 60),
-                ex.submit(upstox, a["index"], "minutes", 15, 25), ex.submit(upstox, a["trade"], "minutes", 1, 5),
-                ex.submit(upstox, a["trade"], "days", 1, 40)]
+                ex.submit(upstox, a["index"], "minutes", 15, 25), ex.submit(upstox, a["index"], "minutes", 1, 5)]
         fv = ex.submit(upstox, fut["instrument_key"], "minutes", 15, 25) if fut else None
-        d, h1, m15, m1, td = [j.result() for j in jobs]
+        d, h1, m15, m1 = [j.result() for j in jobs]
         fv = completed(fv.result(), 900) if fv else None
     s = session(a["exch"])
     # The post-close index print is not a tradable bar; keep regular-session bars only.
@@ -148,12 +147,11 @@ def load(name, a):
     is_open = bool(s and s[0] <= now < s[1])
     if s and now < s[1]:
         d = [b for b in d if day(b["t"]) < day()]
-        td = [b for b in td if day(b["t"]) < day()]
     try:
         chain = option_chain(a["file"], a["und"], m15[-1]["c"])
     except Exception:
         chain = None
     return dict(d=d, h1=completed([b for b in h1 if reg(b)], 3600), m15=completed([b for b in m15 if reg(b)], 900),
-                m1=m1, open=is_open, close=s[1] if s else None, vol=[b for b in fv if reg(b)] if fv else None,
-                vol_kind="futures 15m", turnover=median([b["v"] * b["c"] for b in td[-20:]] or [0]),
+                m1=[b for b in m1 if reg(b)], open=is_open, close=s[1] if s else None, vol=[b for b in fv if reg(b)] if fv else None,
+                vol_kind="futures 15m", turnover=None,
                 chain=chain)

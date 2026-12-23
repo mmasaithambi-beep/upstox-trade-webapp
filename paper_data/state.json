@@ -1,5 +1,5 @@
 {
- "updated": 1798028026,
+ "updated": 1798035654,
  "mode": "paper",
  "vix": 13.07,
  "markets": {
@@ -152,8 +152,8 @@
     "market closed"
    ],
    "open": false,
-   "trade_name": "NIFTYBEES",
-   "trade_price": 290.21,
+   "trade_name": "NIFTY 50 index",
+   "trade_price": 25459.95,
    "price_t": 1798019940
   },
   "SENSEX": {
@@ -302,12 +302,11 @@
    "blocked": [
     "score 17 not above 70",
     "only 0 of 3 required categories agree",
-    "market closed",
-    "SENSEXIETF too thinly traded"
+    "market closed"
    ],
    "open": false,
-   "trade_name": "SENSEXIETF",
-   "trade_price": 945.0,
+   "trade_name": "SENSEX index",
+   "trade_price": 82874.19,
    "price_t": 1798019940
   },
   "BANK NIFTY": {
@@ -463,41 +462,32 @@
     "market closed"
    ],
    "open": false,
-   "trade_name": "BANKBEES",
-   "trade_price": 650.4,
+   "trade_name": "BANK NIFTY index",
+   "trade_price": 62863.6,
    "price_t": 1798019940
   },
   "LINK": {
-   "price": 711.7642211914062,
-   "last": 711.7642211914062,
-   "bar_t": 1798026300,
+   "price": 707.2180786132812,
+   "last": 707.2180786132812,
+   "bar_t": 1798034400,
    "trends": {
     "1D": "mixed",
-    "1H": "mixed",
+    "1H": "down",
     "15m": "down"
    },
-   "rsi_1h": 48.5617850464729,
-   "rsi_15m": 41.971215429455135,
-   "adx_1h": 13.29235029415842,
-   "atr_1h_pct": 0.007973133741844971,
-   "support": 710.3009033203125,
-   "resistance": 716.2896728515625,
+   "rsi_1h": 43.55819491639882,
+   "rsi_15m": 36.015567950535235,
+   "adx_1h": 12.296041066369131,
+   "atr_1h_pct": 0.008582635789381907,
+   "support": 705.9292602539062,
+   "resistance": 710.4210815429688,
    "rel_volume": 0.554859322281044,
    "vol_kind": "daily",
    "options": null,
-   "move_15m": -0.0018301920400598526,
-   "chg_day": -0.026480480263880612,
+   "move_15m": 0.002407252729095033,
+   "chg_day": -0.032698492363308795,
    "flags": [],
    "spark": [
-    727.7304077148438,
-    729.2269897460938,
-    733.3546142578125,
-    737.9918823242188,
-    741.7063598632812,
-    744.7360229492188,
-    737.0297241210938,
-    742.259033203125,
-    737.2247314453125,
     734.9404907226562,
     731.063232421875,
     731.091552734375,
@@ -548,7 +538,16 @@
     712.3587036132812,
     712.5374145507812,
     713.0692749023438,
-    711.7642211914062
+    711.7642211914062,
+    712.533935546875,
+    714.7876586914062,
+    715.3716430664062,
+    715.937744140625,
+    714.646240234375,
+    712.3837890625,
+    708.0547485351562,
+    705.5197143554688,
+    707.2180786132812
    ],
    "score": 0,
    "parts": {
@@ -596,12 +595,12 @@
    "blocked": [
     "score 0 not above 70",
     "only 0 of 3 required categories agree",
-    "no clear direction (ADX 13)"
+    "no clear direction (ADX 12)"
    ],
    "open": true,
    "trade_name": "LINK-INR",
-   "trade_price": 712.4540405273438,
-   "price_t": 1798027925
+   "trade_price": 707.0170288085938,
+   "price_t": 1798035545
   }
  },
  "position": null,
@@ -636,24 +635,24 @@
   [
    1798028026,
    100000.0
+  ],
+  [
+   1798035654,
+   100000.0
   ]
  ],
  "halted": [],
  "session": {
-  "started": 1798027112,
-  "cycles": 4,
-  "evaluated": 5,
-  "filtered": 5,
+  "started": 1798035637,
+  "cycles": 1,
+  "evaluated": 1,
+  "filtered": 1,
   "entries": 0,
   "errors": 0,
   "reasons": {
-   "score": 5,
-   "only 1 of 3 required categories agree": 2,
-   "market closed": 3,
-   "only 0 of 3 required categories agree": 3,
-   "SENSEXIETF too thinly traded": 1,
-   "no clear direction (ADX 14)": 1,
-   "no clear direction (ADX 13)": 1
+   "score": 1,
+   "only 0 of 3 required categories agree": 1,
+   "no clear direction (ADX 12)": 1
   }
  },
  "rules": {

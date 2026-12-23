@@ -202,7 +202,7 @@ def gates(a, f, view, parts, vix, now=None):
         g.append("India VIX unavailable")
     elif a["exch"] and vix > C.MAX_VIX:
         g.append(f"India VIX {vix:.1f} too high")
-    if f["turnover"] < C.MIN_TURNOVER:
+    if f["turnover"] is not None and f["turnover"] < C.MIN_TURNOVER:
         g.append(f"{a['trade_name']} too thinly traded")
     if C.STOP_ATR_MULT * view["atr_1h_pct"] > C.MAX_STOP_PCT - a["cost"]["slip"]:
         g.append("volatility needs a stop wider than 5%")
