@@ -27,6 +27,10 @@ TABLES: dict[str, tuple[str, list[str]]] = {
         put_stock_long BIGINT, call_stock_short BIGINT, put_stock_short BIGINT,
         total_long BIGINT, total_short BIGINT""",
         ["trade_date", "participant"]),
+    # Crypto perpetual funding: a global risk-appetite input, not NIFTY data.
+    "crypto_funding": ("""
+        symbol VARCHAR, funding_time TIMESTAMPTZ, rate DOUBLE""",
+        ["symbol", "funding_time"]),
     "index_bars": ("""
         name VARCHAR, bar_start TIMESTAMPTZ, open DOUBLE, high DOUBLE, low DOUBLE, close DOUBLE""",
         ["name", "bar_start"]),
@@ -40,6 +44,12 @@ TABLES: dict[str, tuple[str, list[str]]] = {
 }
 
 
+# Scores computed by the anomaly package; rebuilt from the tables above at any time.
+_ANOMALY_SCORES = """CREATE TABLE IF NOT EXISTS anomaly_scores (
+    trade_date DATE, feature VARCHAR, value DOUBLE, usual DOUBLE, score DOUBLE,
+    flagged BOOLEAN, available_at TIMESTAMPTZ NOT NULL)"""
+
+
 def create_tables(store: Store) -> None:
     for name, (columns, keys) in TABLES.items():
         store.con.execute(
@@ -47,6 +57,8 @@ def create_tables(store: Store) -> None:
             f"({columns}, available_at TIMESTAMPTZ NOT NULL, source_sha256 VARCHAR NOT NULL)"
         )
         store.register_pit_table(name, keys)
+    store.con.execute(_ANOMALY_SCORES)
+    store.register_pit_table("anomaly_scores", ["trade_date", "feature"])
     store.con.execute("""
         CREATE TABLE IF NOT EXISTS trading_days (day DATE PRIMARY KEY, nifty_close DOUBLE);
         CREATE TABLE IF NOT EXISTS ingest_log (

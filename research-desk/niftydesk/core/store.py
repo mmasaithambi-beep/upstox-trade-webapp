@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import gzip
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import duckdb
@@ -40,7 +41,8 @@ class AsOfView:
         self._store = store
         self.at = require_aware(at)
 
-    def read(self, table: str, since: date | None = None, **equals) -> pd.DataFrame:
+    def read(self, table: str, since: date | None = None,
+             columns: list[str] | None = None, **equals) -> pd.DataFrame:
         """Rows available by `at`; where a row was revised, the latest known version.
 
         `since` limits trade_date. `equals` filters on key columns only: filtering on
@@ -62,7 +64,8 @@ class AsOfView:
             values.append(value)
         keys = ", ".join(_ident(k) for k in row[0])
         return self._store.con.execute(
-            f"""SELECT * FROM {_ident(table)} WHERE {" AND ".join(where)}
+            f"""SELECT {", ".join(map(_ident, columns)) if columns else "*"}
+                FROM {_ident(table)} WHERE {" AND ".join(where)}
                 QUALIFY row_number() OVER (PARTITION BY {keys} ORDER BY available_at DESC) = 1
                 ORDER BY {keys}""",
             values,
@@ -84,18 +87,32 @@ class Store:
     def __exit__(self, *exc) -> None:
         self.con.close()
 
-    def archive(self, dataset: str, f: Fetched) -> str:
-        """Keep the exact bytes received and record where they came from."""
+    def archive(self, dataset: str, f: Fetched, compress: bool = False) -> str:
+        """Keep the exact bytes received and record where they came from.
+
+        `compress` gzips the file on disk (named .gz); the sha256 is of the original."""
         if f.status != 200:
             raise ValueError(f"refusing to archive HTTP {f.status} from {f.url}")
-        path = self.raw_dir / _ident(dataset) / f.sha256
+        path = self.raw_dir / _ident(dataset) / (f.sha256 + (".gz" if compress else ""))
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(f.content)
+        path.write_bytes(gzip.compress(f.content) if compress else f.content)
         self.con.execute(
             "INSERT INTO source_files VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
             [f.sha256, dataset, f.url, len(f.content), f.fetched_at, f.last_modified, str(path)],
         )
         return f.sha256
+
+    def manifest(self, shas: set[str]) -> str:
+        """Archive a list of source files as one source, so an experiment that used
+        thousands of files can cite a single hash."""
+        known = self.con.execute(
+            "SELECT count(*) FROM source_files WHERE list_contains(?, sha256)", [sorted(shas)]
+        ).fetchone()[0]
+        if not shas or known != len(shas):
+            raise ValueError("a manifest may only list archived source files")
+        content = "\n".join(sorted(shas)).encode()
+        return self.archive("manifest", Fetched(
+            "manifest:" + str(len(shas)), 200, content, datetime.now(timezone.utc), None))
 
     def register_pit_table(self, table: str, keys: list[str]) -> None:
         """Mark a table as readable through AsOfView. `keys` identify one logical row."""

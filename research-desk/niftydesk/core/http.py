@@ -30,6 +30,7 @@ ALLOWED: dict[str, tuple[str, ...]] = {
     ),
     "assets.upstox.com": (r"/market-quote/instruments/.+",),
     "news.google.com": (r"/rss/search",),
+    "fapi.binance.com": (r"/fapi/v1/fundingRate",),  # public history, no account
 }
 
 

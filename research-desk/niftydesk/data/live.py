@@ -50,7 +50,7 @@ def store_index_bars(store: Store, name: str, f: Fetched) -> int:
     df = parse_index_bars(name, f)
     if df.empty:
         return 0
-    sha = store.archive("index_bars", f)
+    sha = store.archive("index_bars", f, compress=True)
     store.con.register("bars", df)
     before = store.con.execute("SELECT count(*) FROM index_bars").fetchone()[0]
     store.con.execute(
@@ -116,8 +116,8 @@ def parse_option_chain(f: Fetched, expiry: date, market_open: bool) -> pd.DataFr
     return _finish(pd.DataFrame(rows), "option_chain")
 
 
-def snapshot(store: Store, http: ReadOnlyHttp, expiries: int = 2) -> list[str]:
-    """Collect what is available now. Returns one line per item, for display."""
+def snapshot(store: Store, http: ReadOnlyHttp, expiries: int = 3) -> tuple[bool, list[str]]:
+    """Collect what is available now. Returns (market open?, one line per item)."""
     lines, is_open = [], False
     for name, key in INDICES.items():
         f = http.get(f"{UPSTOX}/historical-candle/intraday/{key}/1minute")
@@ -143,8 +143,9 @@ def snapshot(store: Store, http: ReadOnlyHttp, expiries: int = 2) -> list[str]:
             lines.append(f"option chain {expiry}: HTTP {f.status}")
             continue
         df = parse_option_chain(f, expiry, is_open)
-        append(store, "option_chain", df, f.fetched_at, store.archive("option_chain", f))
+        sha = store.archive("option_chain", f, compress=True)
+        append(store, "option_chain", df, f.fetched_at, sha)
         two_sided = ((df["bid"] > 0) & (df["ask"] > 0)).sum()
         lines.append(f"option chain {expiry}: {len(df)} options, {two_sided} with bid and ask"
                      + ("" if is_open else " (market closed: not tradable)"))
-    return lines
+    return is_open, lines

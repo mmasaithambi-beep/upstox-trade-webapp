@@ -9,12 +9,17 @@ import json
 import zipfile
 from datetime import date, datetime, timedelta
 
-from .core.clock import IST, available_at
+from .anomaly.crypto_context import update_funding
+from .anomaly.detect import detect, save_scores
+from .anomaly.features import FEATURES
+from .anomaly.study import Q_LIMIT, run_study
+from .core.clock import HOLDOUT_START, IST, available_at
 from .core.config import load_settings
 from .core.experiments import Ledger
 from .core.http import EgressBlocked, ReadOnlyHttp, check_url
 from .core.store import Store
 from .data.audit import audit, summary
+from .data.collector import collect
 from .data.ingest import ingest, rebuild
 from .data.live import snapshot
 from .data.schema import create_tables
@@ -167,7 +172,67 @@ def run_live(args) -> int:
     settings = load_settings()
     with Store(settings.db_path, settings.raw_dir) as store:
         create_tables(store)
-        print("\n".join(snapshot(store, ReadOnlyHttp(settings.upstox_analytics_token))))
+        _, lines = snapshot(store, ReadOnlyHttp(settings.upstox_analytics_token))
+    print("\n".join(lines))
+    return 0
+
+
+def run_collect(args) -> int:
+    settings = load_settings()
+    http = ReadOnlyHttp(settings.upstox_analytics_token)
+
+    def take() -> tuple[bool, list[str]]:
+        # Opened per snapshot, so other commands can use the database in between.
+        with Store(settings.db_path, settings.raw_dir) as store:
+            create_tables(store)
+            return snapshot(store, http)
+
+    collect(take, args.every, log=lambda line: print(line, flush=True))
+    return 0
+
+
+def run_anomalies(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        scores = detect(store.as_of(datetime.now(IST)))
+        save_scores(store, scores)
+    day = args.day or scores["trade_date"].max().date()
+    today = scores[scores["trade_date"].dt.date == day].copy()
+    if today.empty:
+        print(f"No scores for {day}: not a trading day, or its data is not public yet")
+        return 1
+    print(f"Anomalies for {day}. Score is the distance from usual; {today['flagged'].sum()} flagged\n")
+    today["flag"] = today["flagged"].map({True: "<<<", False: ""})
+    today["meaning"] = today["feature"].map(FEATURES)
+    print(today[["feature", "value", "usual", "score", "flag", "meaning"]]
+          .to_string(index=False, float_format="%.2f"))
+    counts = scores.groupby("feature")["flagged"].agg(["size", "sum", "mean"])
+    print("\nHow often each measure is flagged since 2019")
+    for name, (days, flags, share) in counts.iterrows():
+        print(f"  {name:18} {int(flags):4} of {int(days)} days ({share:.1%})")
+    return 0
+
+
+def run_crypto(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        print(f"{update_funding(store, ReadOnlyHttp())} new BTC funding settlements")
+    return 0
+
+
+def run_study_command(args) -> int:
+    settings = load_settings()
+    with Store(settings.db_path, settings.raw_dir) as store:
+        create_tables(store)
+        results, experiment = run_study(store, settings.data_dir / "evidence")
+        trials = Ledger(store).trials("anomaly_event_study")
+    print(f"Next session after a flag, using data before {HOLDOUT_START} only\n")
+    print(results.to_string(index=False, float_format="%.3f", na_rep="-"))
+    found = int((results["q"] <= Q_LIMIT).sum())
+    print(f"\n{found} of {results['p'].notna().sum()} tests pass q <= {Q_LIMIT}")
+    print(f"Recorded as experiment {experiment} (run {trials} of this study)")
     return 0
 
 
@@ -191,6 +256,17 @@ def main() -> int:
     p.set_defaults(run=run_show)
     p = commands.add_parser("live", help="store a snapshot of current prices")
     p.set_defaults(run=run_live)
+
+    p = commands.add_parser("collect", help="store snapshots until the market closes")
+    p.add_argument("--every", type=float, default=5, help="minutes between snapshots")
+    p.set_defaults(run=run_collect)
+    p = commands.add_parser("crypto", help="update BTC funding history (needs ccxt)")
+    p.set_defaults(run=run_crypto)
+    p = commands.add_parser("anomalies", help="score the latest day, or --day")
+    p.add_argument("--day", type=date.fromisoformat)
+    p.set_defaults(run=run_anomalies)
+    p = commands.add_parser("study", help="test what anomalies say about the next session")
+    p.set_defaults(run=run_study_command)
 
     args = parser.parse_args()
     return args.run(args)

@@ -17,6 +17,17 @@ OPEN = time(9, 15)
 # 3 Aug 2026: extended to 15:40 alongside the cash-market closing auction.
 _DERIVATIVES_CLOSE = ((date(2026, 8, 3), time(15, 40)), (date.min, time(15, 30)))
 
+# Diwali and disaster-recovery sessions lasting an hour or two. Their volume cannot be
+# compared with a full day's.
+SHORT_SESSIONS = frozenset(date.fromisoformat(d) for d in (
+    "2019-10-27", "2020-11-14", "2021-11-04", "2022-10-24", "2023-11-12", "2024-03-02",
+    "2024-05-18", "2024-11-01", "2025-10-21", "2026-11-08",
+))
+
+# Everything from this date is held back: research must not look at what happened next
+# after it, so that component 6 can test finished strategies on unseen data.
+HOLDOUT_START = date(2025, 1, 1)
+
 # Earliest time we claim to know an end-of-day file, as an offset from midnight
 # IST of its trade date. Each is later than publication times observed via the
 # archive's Last-Modified header in Dec 2026 (19:05 and 23:20 IST).
