@@ -60,5 +60,23 @@ Trades and win rate are after costs. After costs, every 95% interval for the ave
 and order books have no history and scored 0, so the live score is untested. ETF volume was used only for the volume
 score, because indices have no volume. LINK had under two months of data and produced no trades.
 
+## Search for a better strategy (not adopted)
+
+`tools/research.py` compared 45 configurations of four daily strategies on 2006-2024, then tested one choice once on
+2025-2026. Choice: hold an index while it is over 1% above its 200-day average, sell at 1% below, one position, 4.5% stop.
+
+| All three indices, after costs | 2006-2024 (used to choose) | 2025 to 22 Dec 2026 (unseen) |
+|---|---|---|
+| Return per year, 100% of account per trade | +11.1% | -1.5% |
+| Max drawdown, 100% | 35.9% | 13.2% |
+| Return per year, 50% | +6.2% | -0.7% |
+| Max drawdown, 50% | 23.1% | 7.1% |
+| Trades | 38 | 6 |
+| NIFTY 50 buy and hold, per year / drawdown | +12.0% / 59.9% | +3.9% / 15.6% |
+
+It failed the unseen test, though six trades are too few to be conclusive. The 10% drawdown halt is not simulated here;
+it would have triggered in 2006-2024 even at 21% per trade. 2025-2026 is now used up: judging further variants on it
+would be fitting to it, so new ideas need forward paper trading.
+
 `paper_data/` holds `account.json` (balance and trades), `journal.jsonl` (every entry, exit and filtered signal),
 `state.json` (dashboard) and `reports/`. Delete the folder to reset the account.
