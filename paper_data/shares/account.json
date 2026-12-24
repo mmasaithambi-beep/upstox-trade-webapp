@@ -29,11 +29,6 @@
    "tries": 0
   },
   {
-   "key": "RATNAVEER",
-   "symbol": "RATNAVEER",
-   "tries": 0
-  },
-  {
    "key": "TFCILTD",
    "symbol": "TFCILTD",
    "tries": 0
@@ -51,6 +46,11 @@
   {
    "key": "ACUTAAS",
    "symbol": "ACUTAAS",
+   "tries": 0
+  },
+  {
+   "key": "BOSCHLTD",
+   "symbol": "BOSCHLTD",
    "tries": 0
   }
  ],

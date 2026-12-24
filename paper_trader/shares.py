@@ -12,7 +12,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from statistics import median, stdev
-from . import feeds
+from . import feeds, nse_mcp
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA, CACHE = os.path.join(ROOT, "paper_data", "shares"), os.path.join(ROOT, ".cache", "nse")
@@ -74,36 +74,51 @@ def read(path):
 
 
 class Splits:
-    """A 20% crash looks exactly like a 1:4 bonus in NSE's file. Yahoo's closes are bonus-adjusted, so its change that day tells."""
+    """A 20% crash looks exactly like a 1:4 bonus in NSE's price file, so ask NSE's own list of bonuses and splits.
+
+    NSE lists them under the current symbol only. If it shows none, Yahoo's bonus-adjusted close is asked too, which helps for
+    shares renamed since. If neither shows a bonus, it was a crash."""
 
     def __init__(self, path=os.path.join(os.path.dirname(CACHE), "splits.json")):
-        self.path = path
+        self.path, self.nse = path, nse_mcp.Client()
         self.d = json.load(open(path)) if os.path.exists(path) else {}
 
-    def __call__(self, sym, day, q, change):              # True = bonus, False = crash, None = Yahoo does not know
+    def _keep(self, key, v):
+        self.d[key] = v
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        json.dump(self.d, open(self.path, "w"))
+        return v
+
+    def factor(self, sym, day, before):                   # official factor with an ex-date after `before`, up to `day`
+        key = f"nse {sym} {day}"
+        if key in self.d:
+            return self.d[key]
+        return self._keep(key, self.nse.factor(sym, date.fromisoformat(str(before)) + timedelta(days=1), day))
+
+    def yahoo(self, sym, day):
         key = f"{sym} {day}"
-        if key not in self.d:
-            t = int(datetime.fromisoformat(f"{day}T00:00:00+05:30").timestamp())
-            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}.NS?interval=1d&period1={t - 12 * 86400}&period2={t + 86400}"
-            try:
-                r = feeds._get(url)["chart"]["result"][0]
-                b = [(str(feeds.day(x)), c) for x, c in zip(r.get("timestamp", []), r["indicators"]["quote"][0].get("close", [])) if c]
-            except urllib.error.HTTPError as e:
-                if e.code not in (400, 404):              # 400/404: share or date unknown to Yahoo
-                    raise
-                b = []
-            self.d[key] = b[-1][1] / b[-2][1] if len(b) > 1 and b[-1][0] == str(day) else None
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            json.dump(self.d, open(self.path, "w"))
-        y = self.d[key]
-        return None if y is None else abs(y / (change / q) - 1) < abs(y / change - 1)
+        if self.d.get(key) is not None:
+            return self.d[key]
+        t = int(datetime.fromisoformat(f"{day}T00:00:00+05:30").timestamp())
+        try:
+            r = feeds._get(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}.NS?interval=1d&period1={t - 12 * 86400}&period2={t + 86400}")["chart"]["result"][0]
+        except OSError:
+            return None
+        b = [(str(feeds.day(x)), c) for x, c in zip(r.get("timestamp", []), r["indicators"]["quote"][0].get("close", [])) if c]
+        return self._keep(key, b[-1][1] / b[-2][1]) if len(b) > 1 and b[-1][0] == str(day) else None
+
+    def __call__(self, sym, day, before, q, change):
+        if self.factor(sym, day, before) < 1:
+            return True
+        y = self.yahoo(sym, day)
+        return y is not None and abs(y / (change / q) - 1) < abs(y / change - 1)
 
 
 class Market:
     """Prices so far, joined across symbol and ISIN changes. close = adjusted; factor = product of splits and bonuses."""
 
     def __init__(self, confirm=None):
-        self.confirm = confirm
+        self.confirm, self.held = confirm, set()
         self.i, self.days, self.isin, self.name = -1, [], {}, {}
         self.adj, self.raw, self.fac, self.turn, self.last = defaultdict(dict), {}, {}, defaultdict(dict), {}
         self.symbol, self.funds = {}, set()
@@ -125,12 +140,15 @@ class Market:
                 self.funds.add(k)
             j, f = self.last.get(k), 1.0
             if j is not None and i - j < 260:
-                p, f = self.raw[k], self.fac[k]
+                p, f, hit = self.raw[k], self.fac[k], False
                 if o / p < 0.82:
                     q = min(SPLITS, key=lambda z: abs(o / p / z - 1))
-                    if abs(o / p / q - 1) < 0.06 and abs(c / p / q - 1) < (0.06 if q > 0.6 else 0.21) and not (
-                            q > 0.6 and t > 2e8 and self.confirm and self.confirm(sym, day, q, c / p) is False):
-                        f *= q
+                    if abs(o / p / q - 1) < 0.06 and abs(c / p / q - 1) < (0.06 if q > 0.6 else 0.21):
+                        ask = self.confirm and q > 0.6 and (t > 2e8 or k in self.held)
+                        hit = not ask or self.confirm(sym, day, self.days[j], q, c / p)
+                        f *= q if hit else 1
+                if not hit and k in self.held and self.confirm and o / p < 0.95:
+                    f *= self.confirm.factor(sym, day, self.days[j])     # small bonuses (1:10 and so on) in shares we own
             self.raw[k], self.fac[k], self.last[k] = c, f, i
             self.adj[k][i], self.turn[k][i] = c / f, t
             self.today[k] = (c, f, h > l)
@@ -286,8 +304,15 @@ def update():
         m.add(d, read(os.path.join(CACHE, f"{d}.csv.gz")))
         if str(d) == s["last_day"]:
             rebase(s, m)
+            m.held = set(s["positions"])
         if (str(d) > s["last_day"]) if s["last_day"] else d == days[-1]:
             step(s, m, log, STOP)
+            m.held = set(s["positions"])
+    if log or s["positions"]:                             # compare the closes used with NSE's MCP service
+        px = {m.symbol[k]: m.today[k][0] for k in list(s["positions"]) + [b["key"] for b in s["buy"]] if k in m.today}
+        bad = {k: (px[k], c) for k, (d, c) in nse_mcp.Client().closes(sorted(px)).items() if d == s["last_day"] and k in px and abs(c / px[k] - 1) > 0.001}
+        if bad:
+            raise SystemExit(f"NSE's file and NSE's MCP service disagree on {bad}: nothing changed")
     return s, log, nifty, path
 
 

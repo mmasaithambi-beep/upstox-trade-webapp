@@ -1,5 +1,5 @@
 import copy, json, random, unittest
-from paper_trader import shares as P
+from paper_trader import nse_mcp, shares as P
 
 
 def rows(day, rng, px, mult=None, skip=()):
@@ -11,6 +11,17 @@ def rows(day, rng, px, mult=None, skip=()):
         if k not in skip:
             out.append((k, "INE" + k, o * q, max(o, c) * q * 1.001, min(o, c) * q * 0.999, c * q, 1e8 + n))
     return out
+
+
+class Answer:                                             # stands in for the NSE / Yahoo lookup
+    def __init__(self, f):
+        self.f = f
+
+    def factor(self, *a):
+        return self.f
+
+    def __call__(self, *a):
+        return self.f < 1
 
 
 class Shares(unittest.TestCase):
@@ -70,7 +81,7 @@ class Shares(unittest.TestCase):
 
     def test_stop_sells_at_the_next_close(self):
         def go(fall):
-            m, s, log = P.Market(lambda *a: False), P.fresh() | dict(next_in=99), []
+            m, s, log = P.Market(Answer(1.0)), P.fresh() | dict(next_in=99), []
             s["positions"]["A"] = dict(symbol="A", qty=10, cost=100.0, fee=0.0, price=100.0, factor=1.0, bought="D0", missing=0)
             for d, c in enumerate((100, fall, 70)):
                 m.add(f"D{d}", [("A", "INEA", c * 1.01, c * 1.02, c * 0.99, c, 3e8)])
@@ -78,6 +89,21 @@ class Shares(unittest.TestCase):
             return [(x["event"], x["day"]) for x in log]
         self.assertEqual(go(79), [("STOP HIT", "D1"), ("SELL", "D2")])
         self.assertEqual(go(81), [("STOP HIT", "D2")])
+
+    def test_bonus_or_crash_follows_the_official_answer(self):
+        for prices, official, expect in ((80, 0.8, 0.8), (80, 1.0, 1.0), (91, 10 / 11, 10 / 11), (91, 1.0, 1.0)):
+            m = P.Market(Answer(official))
+            m.held = {"A"}
+            for d, c in enumerate((100, prices)):
+                m.add(f"D{d}", [("A", "INEA", c, c * 1.01, c * 0.99, c, 1e6)])
+            self.assertAlmostEqual(m.fac["A"], expect)
+
+    def test_nse_factor_counts_only_splits_and_bonuses_in_range(self):
+        c = nse_mcp.Client()
+        acts = [dict(exDate="2025-06-16", actionType=t, adjustmentFactor=f) for t, f in (("BONUS", 0.2), ("SPLIT", 0.5), ("DIVIDEND", 1.0))]
+        c.call = lambda tool, **a: dict(symbol=a["symbol"], actions=acts)
+        self.assertAlmostEqual(c.factor("X", "2025-06-14", "2025-06-16"), 0.1)
+        self.assertEqual(c.factor("X", "2025-06-17", "2025-06-18"), 1.0)
 
     def test_charges(self):
         self.assertAlmostEqual(P.charges(10_000, "BUY"), 20 + .307 + .18 * 20.307 + 10 + 1.5, places=2)
