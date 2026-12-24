@@ -1,3 +1,13 @@
 {"day": "2026-12-23", "event": "DECISION", "keep": [], "sell": [], "buy": ["LAURUSLABS", "CUPID", "ATHERENERG", "STLTECH", "WELCORP", "RATNAVEER", "TFCILTD", "SONACOMS", "GLENMARK", "ACUTAAS"], "top": [["LAURUSLABS", 76.1, 1], ["CUPID", 75.8, 2], ["ATHERENERG", 61.5, 3], ["STLTECH", 58.0, 4], ["WELCORP", 50.6, 5], ["RATNAVEER", 48.0, 6], ["TFCILTD", 46.8, 7], ["SONACOMS", 43.3, 8], ["GLENMARK", 42.5, 9], ["ACUTAAS", 40.1, 10], ["BOSCHLTD", 36.4, 11], ["AUROPHARMA", 34.1, 12], ["MCX", 33.4, 13], ["LENSKART", 32.8, 14], ["SYRMA", 30.8, 15], ["PARAS", 29.0, 16], ["AEGISLOG", 27.5, 17], ["ETERNAL", 26.7, 18], ["MTARTECH", 26.3, 19], ["ZYDUSLIFE", 25.8, 20]]}
 {"day": "2026-12-23", "event": "CORRECTION", "why": "RATNAVEER fell 20% on 23 Dec and was misread as a bonus. No order had been filled. The decision is remade from the same closing prices; the DECISION above is void."}
 {"day": "2026-12-23", "event": "DECISION", "keep": [], "sell": [], "buy": ["LAURUSLABS", "CUPID", "ATHERENERG", "STLTECH", "WELCORP", "TFCILTD", "SONACOMS", "GLENMARK", "ACUTAAS", "BOSCHLTD"], "top": [["LAURUSLABS", 76.1, 1], ["CUPID", 75.8, 2], ["ATHERENERG", 61.5, 3], ["STLTECH", 58.0, 4], ["WELCORP", 50.6, 5], ["TFCILTD", 46.8, 6], ["SONACOMS", 43.3, 7], ["GLENMARK", 42.5, 8], ["ACUTAAS", 40.1, 9], ["BOSCHLTD", 36.4, 10], ["AUROPHARMA", 34.1, 11], ["MCX", 33.4, 12], ["LENSKART", 32.8, 13], ["SYRMA", 30.8, 14], ["PARAS", 29.0, 15], ["AEGISLOG", 27.5, 16], ["RATNAVEER", 27.4, 17], ["ETERNAL", 26.7, 18], ["MTARTECH", 26.3, 19], ["ZYDUSLIFE", 25.8, 20]]}
+{"day": "2026-12-24", "event": "BUY", "symbol": "LAURUSLABS", "qty": 3, "price": 2918.92, "charges": 33.99}
+{"day": "2026-12-24", "event": "BUY", "symbol": "CUPID", "qty": 24, "price": 405.76, "charges": 35.15}
+{"day": "2026-12-24", "event": "BUY", "symbol": "ATHERENERG", "qty": 4, "price": 2162.76, "charges": 33.86}
+{"day": "2026-12-24", "event": "BUY", "symbol": "STLTECH", "qty": 17, "price": 577.78, "charges": 35.25}
+{"day": "2026-12-24", "event": "BUY", "symbol": "WELCORP", "qty": 4, "price": 2289.09, "charges": 34.46}
+{"day": "2026-12-24", "event": "BUY", "symbol": "TFCILTD", "qty": 61, "price": 161.28, "charges": 35.27}
+{"day": "2026-12-24", "event": "BUY", "symbol": "SONACOMS", "qty": 10, "price": 974.92, "charges": 35.16}
+{"day": "2026-12-24", "event": "BUY", "symbol": "GLENMARK", "qty": 3, "price": 3296.09, "charges": 35.33}
+{"day": "2026-12-24", "event": "BUY", "symbol": "ACUTAAS", "qty": 2, "price": 4544.54, "charges": 34.38}
+{"day": "2026-12-24", "event": "BUY", "symbol": "BOSCHLTD", "qty": 3, "price": 2902.9, "charges": 33.93}
