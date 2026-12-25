@@ -46,12 +46,17 @@ def parse_feed(f: Fetched) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["item_id", "title", "source", "stated_time"])
 
 
-def update_news(store: Store, http: ReadOnlyHttp) -> list[str]:
+def fetch_news(http: ReadOnlyHttp) -> list[tuple[str, Fetched]]:
+    """Download every search. Call it before opening the database, which only one program
+    can use at a time: a slow connection must not keep the quote collector out."""
+    return [(query, http.get(FEED, params={
+        "q": f"{query} when:1d", "hl": "en-IN", "gl": "IN", "ceid": "IN:en"})) for query in QUERIES]
+
+
+def update_news(store: Store, feeds: list[tuple[str, Fetched]]) -> list[str]:
     """Store headlines not seen before. Returns one line per query, for display."""
     lines = []
-    for query in QUERIES:
-        f = http.get(FEED, params={
-            "q": f"{query} when:1d", "hl": "en-IN", "gl": "IN", "ceid": "IN:en"})
+    for query, f in feeds:
         if f.status != 200:
             lines.append(f"{query}: HTTP {f.status}")
             continue

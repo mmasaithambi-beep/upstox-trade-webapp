@@ -228,3 +228,18 @@ def test_a_failed_morning_does_not_stop_the_collector(desk, monkeypatch, capsys)
     cli.morning(desk[0], None)
     out = capsys.readouterr().out
     assert "Morning download failed" in out and "Report failed" in out
+
+
+def test_the_morning_waits_for_other_tasks(desk, monkeypatch):
+    waits = []
+
+    class Watched(Store):
+        def __init__(self, *args):
+            waits.append(args[2])
+            super().__init__(*args)
+
+    monkeypatch.setattr(cli, "Store", Watched)
+    monkeypatch.setattr(cli, "ingest", lambda *a: {})
+    monkeypatch.setattr(cli, "write_report", lambda *a: None)
+    cli.morning(desk[0], None)
+    assert waits == [cli.MORNING_WAIT] * 2 and cli.MORNING_WAIT >= 300

@@ -29,7 +29,7 @@ from .data.ingest import ingest, rebuild
 from .data.live import snapshot
 from .data.schema import create_tables
 from .data.sessions import exchange_calendar
-from .news.collect import update_news
+from .news.collect import fetch_news, update_news
 from .news.summary import news_tone, scored_headlines
 from .backtest.drill import drill
 from .backtest.run import MIN_TRADES, backtest, last_trades, replay_holdout
@@ -312,6 +312,10 @@ def write_report(store: Store, settings: Settings, calendar, day: date | None = 
     return path, facts
 
 
+# Tasks missed while the computer was off all start together when it comes back.
+MORNING_WAIT = 600  # seconds to wait for the database
+
+
 def morning(settings: Settings, calendar) -> None:
     """Before the open: fetch what NSE published late, then report on the last session.
 
@@ -319,7 +323,7 @@ def morning(settings: Settings, calendar) -> None:
     it, so this must run before the day's collecting. Failures are shown, never raised.
     """
     try:
-        with Store(settings.db_path, settings.raw_dir) as store:
+        with Store(settings.db_path, settings.raw_dir, MORNING_WAIT) as store:
             create_tables(store)
             # Only recent days, so a long backlog cannot hold up the live quotes.
             today = datetime.now(IST).date()
@@ -328,7 +332,7 @@ def morning(settings: Settings, calendar) -> None:
     except Exception as e:
         print(f"Morning download failed: {type(e).__name__}: {e}")
     try:
-        with Store(settings.db_path, settings.raw_dir) as store:
+        with Store(settings.db_path, settings.raw_dir, MORNING_WAIT) as store:
             create_tables(store)
             if done := write_report(store, settings, calendar):
                 path, facts = done
@@ -403,10 +407,11 @@ def run_anomalies(args) -> int:
 
 def run_news(args) -> int:
     settings = load_settings()
+    feeds = [] if args.no_update else fetch_news(ReadOnlyHttp())
     with Store(settings.db_path, settings.raw_dir) as store:
         create_tables(store)
         if not args.no_update:
-            print("\n".join(update_news(store, ReadOnlyHttp())), "\n")
+            print("\n".join(update_news(store, feeds)), "\n")
             print("\n".join(notify(store, settings)))  # retries anything that failed earlier
         now = datetime.now(IST)
         start = now - timedelta(hours=args.hours)

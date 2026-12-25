@@ -5,11 +5,13 @@ from datetime import datetime, timedelta
 import duckdb
 import pytest
 
+from niftydesk import cli
 from niftydesk.core.clock import IST
+from niftydesk.core.config import Settings
 from niftydesk.core.http import Fetched, check_url
 from niftydesk.core.store import Store
 from niftydesk.data.schema import create_tables
-from niftydesk.news.collect import QUERIES, parse_feed, update_news
+from niftydesk.news.collect import QUERIES, fetch_news, parse_feed, update_news
 from niftydesk.news.summary import news_tone, scored_headlines
 from niftydesk.news.tone import explain
 
@@ -72,6 +74,10 @@ def db(store):
     return store
 
 
+def headlines(f):
+    return fetch_news(Feeds(f))
+
+
 def test_feed_titles_lose_the_publisher_suffix():
     df = parse_feed(feed(("a", "Crude falls", "Daily News", NOW)))
     assert df.title.tolist() == ["Crude falls"] and df.source.tolist() == ["Daily News"]
@@ -79,20 +85,20 @@ def test_feed_titles_lose_the_publisher_suffix():
 
 def test_a_headline_counts_only_from_when_we_saw_it(db):
     claimed = NOW - timedelta(hours=5)
-    lines = update_news(db, Feeds(feed(("a", "Crude falls", "X", claimed))))
+    lines = update_news(db, headlines(feed(("a", "Crude falls", "X", claimed))))
     assert len(lines) == len(QUERIES) and lines[0].endswith("1 new") and lines[1].endswith("0 new")
     assert db.as_of(NOW - timedelta(minutes=1)).read("news_items").empty
-    update_news(db, Feeds(feed(("a", "Crude falls", "X", claimed), at=NOW + timedelta(hours=1))))
+    update_news(db, headlines(feed(("a", "Crude falls", "X", claimed), at=NOW + timedelta(hours=1))))
     seen = db.as_of(NOW + timedelta(hours=2)).read("news_items")
     assert len(seen) == 1 and seen.available_at[0] == NOW
 
 
 def test_an_unavailable_feed_is_reported(db):
-    assert "HTTP 503" in update_news(db, Feeds(feed(status=503)))[0]
+    assert "HTTP 503" in update_news(db, headlines(feed(status=503)))[0]
 
 
 def test_copies_and_old_stories_are_counted_once_or_not_at_all(db):
-    update_news(db, Feeds(feed(
+    update_news(db, headlines(feed(
         ("a", "Crude oil falls 3%", "X", NOW), ("b", "Crude Oil Falls 3%!", "Y", NOW),
         ("c", "Rupee falls again", "X", NOW - timedelta(days=9)))))
     d = scored_headlines(db.as_of(NOW), NOW - timedelta(hours=24))
@@ -102,7 +108,7 @@ def test_copies_and_old_stories_are_counted_once_or_not_at_all(db):
 def test_summary_keeps_price_recaps_apart_and_needs_enough_headlines(db):
     rows = [(f"d{i}", f"Crude oil falls {i}%", "X", NOW) for i in range(5)]
     rows += [(f"r{i}", f"Sensex falls {i}00 points", "X", NOW) for i in range(4)]
-    update_news(db, Feeds(feed(*rows)))
+    update_news(db, headlines(feed(*rows)))
     t = news_tone(db.as_of(NOW), NOW - timedelta(hours=24))
     assert (t["driver_tone"], t["driver_count"]) == (1, 5)
     assert (t["recap_tone"], t["recap_count"]) == (None, 4)
@@ -124,3 +130,23 @@ def test_a_busy_database_is_waited_for(tmp_path, monkeypatch):
     attempts.clear()
     with pytest.raises(duckdb.IOException):
         Store(tmp_path / "x.duckdb", tmp_path, wait_seconds=0)
+
+
+def test_the_database_stays_free_while_news_downloads(tmp_path, monkeypatch):
+    """Another program must be able to open it, however slow the connection is."""
+    def download(http):
+        Store(tmp_path / "desk.duckdb", tmp_path, wait_seconds=0).con.close()
+        opened_early.append(bool(stores))
+        return []
+
+    class Watched(Store):
+        def __init__(self, *args):
+            stores.append(args)
+            super().__init__(*args)
+
+    stores, opened_early = [], []
+    monkeypatch.setattr(cli, "load_settings", lambda: Settings(tmp_path))
+    monkeypatch.setattr(cli, "fetch_news", download)
+    monkeypatch.setattr(cli, "Store", Watched)
+    cli.run_news(type("Args", (), {"no_update": False, "hours": 24, "rows": 5}))
+    assert opened_early == [False] and stores
